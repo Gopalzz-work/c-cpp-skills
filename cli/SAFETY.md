@@ -22,6 +22,10 @@ This is a single-threaded C11 host tool for reviewed local projects. It is not a
 
 Use trusted absolute PATH entries. The Windows launcher accepts local drive paths, printable ASCII, no embedded double quotes and no final backslash in an argument. It does not interpret command scripts. Temporary files can contain source paths and logs. Remove only the run directory that the report identifies.
 
+## Advanced checks
+
+The host simulation measures individual static frames, not aggregate stack or hardware behavior. Timings include startup and OS scheduling. The memory test covers one selected executable. For a proof, inspect the harness, properties, reachability, assumptions and bounds. Mutation results apply only to the supplied pair and the generated inputs. Review the complete logs before any safety decision.
+
 ## Repeatable checks
 
 Build from this directory with a new external build directory. Keep the source tree for the fallback policy.

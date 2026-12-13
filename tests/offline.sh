@@ -17,9 +17,10 @@ refs="$root/skills/secure-c/references"
 awk -F " " '/^\| [A-Z]+[0-9]+-C / {print $2}' "$refs/index.md" | sort -u > "$tmp/ids"
 test "$(wc -l < "$tmp/ids")" -eq 181
 while read -r id; do test -s "$refs/cert/$id.md"; done < "$tmp/ids"
-for doc in "$root/README.md" "$root"/skills/*/SKILL.md "$root"/skills/c-cpp/{checks,offline,verification,testing,benchmarks}.md; do
+for doc in "$root"/{README,QUICKSTART,CONTRIBUTING,SECURITY,examples/lab/README}.md "$root"/skills/*/SKILL.md "$root"/skills/c-cpp/{checks,offline,verification,testing,benchmarks,advanced,agents}.md; do
   while read -r link; do
     target=${link:2:-1}
+    [[ "$target" == https://* ]] && continue
     test -s "${doc%/*}/$target" || { echo "Missing local reference: $doc -> $target" >&2; exit 1; }
   done < <(grep -oE '\]\([^)]+\)' "$doc")
 done

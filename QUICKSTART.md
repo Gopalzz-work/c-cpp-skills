@@ -12,7 +12,7 @@ Use **CMake 3.22 or later**, **Ninja** and a **C compiler** such as GCC or Clang
 
 ## Try the example
 
-1. Download the [latest release](https://github.com/Gopalzz-work/c-cpp-skills/releases/latest) and extract its source ZIP. Open a terminal in the folder that contains `start.cmake`.
+1. Use a checkout that contains `start.cmake`, or extract the source ZIP from a [release](https://github.com/Gopalzz-work/c-cpp-skills/releases) at version 2.0 or later. Open a terminal in the folder that contains `start.cmake`.
 2. Run one command:
 
    ```sh

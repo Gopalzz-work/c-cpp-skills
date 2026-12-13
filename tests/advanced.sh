@@ -34,6 +34,10 @@ check() {
 check 0 MEMCHECK memory
 check 0 PROFILE profile
 check 0 SIMULATE simulate
+cp "$work/CMakeLists.txt" "$work/saved.cmake"
+printf '\nset_property(TARGET button PROPERTY EXPORT_COMPILE_COMMANDS OFF)\n' >> "$work/CMakeLists.txt"
+check 1 simulation simulate
+mv "$work/saved.cmake" "$work/CMakeLists.txt"
 check 0 MUTATION mutate
 check 0 CBMC prove
 cp "$work/button.h" "$work/saved.h"

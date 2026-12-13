@@ -1,6 +1,31 @@
 # c-cpp-skills
 
-Offline C and C++ guidance for coding agents. Choose a **Desktop**, **Arduino** or **Both** preset once per project. The agent starts with one short skill and reads detailed references only when needed. Pi is optional.
+Check a C or C++ project on your own computer. Run tests, find memory errors, or compile Arduino code without uploading it. The checker is written in C11. **No AI account is required.**
+
+[Start here](QUICKSTART.md) · [Commands](skills/c-cpp/verification.md) · [Agent setup](skills/c-cpp/agents.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Build results][actions]
+
+[actions]: https://github.com/Gopalzz-work/c-cpp-skills/actions/workflows/verify.yml
+
+## Try it in one command
+
+Open a terminal in the source folder. You need CMake 3.22+, Ninja and a C compiler. Run:
+
+```sh
+cmake -P start.cmake
+```
+
+The demo builds the checker and tests [a small example](examples/hello/hello.c). Look for **Success!** and the checker path. It does not change your project.
+
+| I want to… | Start with… |
+| --- | --- |
+| Find a missing tool | `c-cpp doctor` |
+| Run my tests | `c-cpp test --project my-project` |
+| Check one changed file | `c-cpp focus --file src/main.c` |
+| Check for leaks | [Memory and ownership](skills/c-cpp/advanced.md) |
+| Set timing or stack limits | [Button lab](examples/lab/README.md) |
+| Use a coding agent | Choose Desktop, Arduino or Both in the installer below. |
+
+Use the printed checker path in place of `c-cpp` until you add the checker folder to PATH. Only run checks on trusted projects. See the [release notes](CHANGELOG.md) for changes.
 
 ## Install in a project
 
@@ -93,6 +118,10 @@ For a persistent Pi package, run `pi install git:github.com/Gopalzz-work/c-cpp-s
 | `/c-cpp-check parser` | Run desktop checks on the selected target. |
 | `/c-cpp-review src/` | Review without edits. |
 | `/arduino-check Blink arduino:avr:uno` | Compile without uploading. |
+
+## GitHub Actions
+
+The [Verify workflow](.github/workflows/verify.yml) runs on Windows and Linux. It checks the beginner demo, builds, installer, sanitizer tests, parser fuzzing and examples with deliberate failures. It uses read-only repository permissions. The hosted runners download tools. Your local project does not need GitHub or a network connection.
 
 ## Test locally
 

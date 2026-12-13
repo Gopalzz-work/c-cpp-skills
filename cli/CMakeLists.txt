@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note
 cmake_minimum_required(VERSION 3.22)
-project(c_cpp_verify VERSION 1.3.0 LANGUAGES C)
+project(c_cpp_verify VERSION 2.0.0 LANGUAGES C)
 # A tagged source archive contains the release commit. Never report the
 # consuming project's Git revision for an installed copy of the verifier.
 set(revision "$Format:%H$")

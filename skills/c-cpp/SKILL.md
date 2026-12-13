@@ -15,6 +15,6 @@ Read callers and tests. Reproduce failures first. For a review, report findings 
 - Check failure paths, ownership and maintenance cost. For speed or memory goals, [measure against a baseline](benchmarks.md). Never trade correctness for speed.
 - Report failures and gaps by target. Keep instrumentation out of release builds.
 
-For trusted projects with the CLI, use [verification](verification.md) and inspect only failed logs.
+For trusted projects with the CLI, use [verification](verification.md). For one changed source, see [focused checks](agents.md). Inspect only failed logs.
 
 Open only what you need: [check commands](checks.md), [examples](offline.md), [CERT C](../secure-c/SKILL.md), [C11 ports](../portable-c/SKILL.md).

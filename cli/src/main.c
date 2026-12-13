@@ -9,7 +9,7 @@ static const char usage[] =
     "memory|profile|prove|simulate|mutate|focus> [--project DIR] [--file SOURCE] [--json]";
 
 static const char help[] =
-    "First time? From the downloaded source folder run: cmake -P start.cmake\n"
+    "First time? Run c-cpp doctor to check your tools.\n"
     "  doctor     List available tools. Missing optional tools are OK.\n"
     "  test       Build and run the tests in a trusted CMake project.\n"
     "  check      Test, lint, check style and compile configured boards.\n"
@@ -17,7 +17,8 @@ static const char help[] =
     "  focus      Check one compiled source with --file relative/path.c.\n"
     "  firmware   Compile configured boards. Never upload.\n"
     "Example: c-cpp test --project my-project\n"
-    "Read skills/c-cpp/verification.md for optional checks and settings.";
+    "Installed skill: references/c-cpp/verification.md\n"
+    "Source checkout: skills/c-cpp/verification.md";
 
 bool named(const Run *r, const char *name)
 {
@@ -122,7 +123,7 @@ static bool run_checks(Run *r)
             prove(r);
         }
         if (!r->used) {
-            note(r, "TARGET", true, "No applicable project. Check --project and .c-cpp.json. See QUICKSTART.md.");
+            note(r, "TARGET", true, "No applicable project. Check --project and .c-cpp.json. Run c-cpp --help.");
         }
         if (named(r, "verify")) {
             note(r, "POWER OF TEN", false, "Manual review required");

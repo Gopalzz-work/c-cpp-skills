@@ -29,7 +29,15 @@ Use printable ASCII paths without quotes. Use forward slashes in the configurati
 | `coverage` | Clang source coverage from fresh tests. Requires a list of binaries. |
 | `fuzz` | A bounded libFuzzer run with coverage feedback. Requires a project harness. |
 | `firmware` | Compile configured sketches for each board. Never upload. |
-| `verify` | Run check, host sanitizers and configured coverage and fuzzing. List manual reviews separately. |
+| `focus --file src/main.c` | Check one compiled source with clang-tidy after a fresh build. Not a full run. |
+| `memory` | Run Valgrind Memcheck on the selected host test. |
+| `profile` | Check nine program runs against an output and a time limit. |
+| `simulate` | Check a host model, including static GCC stack frame reports. |
+| `mutate` | Compare a supplied mutant and a reference on generated inputs. |
+| `prove` | Check a C harness with CBMC or Frama-C Eva. |
+| `verify` | Run check, host sanitizers and configured extra checks. List manual reviews separately. |
+
+See [extra checks](advanced.md) for the settings and limitations. See [agent use](agents.md) for compact reporting. Standalone `compare` and `focus` are not part of `verify`.
 
 ## Project settings
 
@@ -57,7 +65,7 @@ Create `.c-cpp.json` at the project root to specify targets and budgets. Only in
 - clang-tidy uses the nearest policy or the bundled fallback. Cppcheck reads the database directly. Formatting covers compiled source files with a local style. Review headers and excluded sources separately.
 - `complexity` is the clang-tidy cognitive complexity threshold. It is not a proof of termination.
 - Use matching Clang, llvm-profdata and llvm-cov versions for coverage. Binary paths are relative to the new build tree. Add .exe on Windows. The threshold applies to lines in the selected binaries, not necessarily the entire project.
-- For fuzzing, expose a target when CMake variable `C_CPP_FUZZ` is ON. Compile each source of that target with libFuzzer instrumentation. Use a CMake version that records the target object path in the compilation database. Check linked libraries separately. Link the executable with the fuzzer runtime. Use a 1 to 1000000 run limit. The default is 1000. Preserve failing inputs from the fuzz directory.
+- For fuzzing, expose a target when CMake variable `C_CPP_FUZZ` is ON. Compile each source of that target with libFuzzer instrumentation. Use a CMake version that records the target object path in the compilation database. Check linked libraries separately. Link the executable with the fuzzer runtime. Use a 1 to 1000000 run limit. The default is 1000. Keep failing inputs from the fuzz directory. To reuse seeds, add a project-relative `corpus` folder under `fuzz`.
 - Install Arduino CLI, board cores and libraries separately. Set `ARDUINO_CLI` to an executable path if necessary. The CLI also checks the standard Arduino IDE location on Windows. Both section measurements must exist. Project warnings fail the check. Review external warnings. Limits use bytes in the CLI's text and data sections. Static RAM does not include stack or heap peaks.
 
 Limits: 8 boards, 8 coverage binaries and 256 compiled project entries. Each path or argument can contain 1023 bytes. Each parsed file can contain 32 JSON levels, 32767 tokens, 128 keys per object and 4 MiB. Use the CMake command form with absolute source paths. Invalid evidence fails the check. A tool has 300 seconds per call, or 8 seconds for the inventory.

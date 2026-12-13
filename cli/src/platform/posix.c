@@ -80,17 +80,24 @@ static bool monitor(pid_t pid, unsigned seconds)
     unsigned hz = seconds == 60U ? 1000U : 50U;
     const struct timespec delay = {0, seconds == 60U ? 1000000L : 20000000L};
     bool finished = false;
-    for (unsigned tick = 0; tick < seconds * hz; ++tick) {
+    uint64_t start = 0;
+    bool timed = clock_ms(&start);
+    for (unsigned tick = 0; timed && tick < seconds * hz; ++tick) {
         siginfo_t info = {0};
         int rc = waitid(P_PID, (id_t)pid, &info, WEXITED | WNOHANG | WNOWAIT);
-        if (rc < 0 && errno == ECHILD) {
+        int wait_error = rc < 0 ? errno : 0;
+        if (wait_error == ECHILD) {
             return false;
+        }
+        uint64_t now = 0;
+        if (!clock_ms(&now) || now < start || now - start >= (uint64_t)seconds * 1000U) {
+            break;
         }
         if (rc == 0 && info.si_pid == pid) {
             finished = true;
             break;
         }
-        if ((rc < 0 && errno != EINTR) || (nanosleep(&delay, NULL) && errno != EINTR)) {
+        if ((rc < 0 && wait_error != EINTR) || (nanosleep(&delay, NULL) && errno != EINTR)) {
             break;
         }
     }

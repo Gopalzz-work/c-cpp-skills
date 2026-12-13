@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -131,6 +131,19 @@ test("skip preserves inherited policies without creating a root file", async () 
   expect(existsSync(join(target, "SKILL.md"))).toBe(true);
 });
 
+test("the demo refuses a cache path that CMake would split", () => {
+  const { cwd } = project();
+  const variable = process.platform === "win32" ? "LOCALAPPDATA" : "HOME";
+  const script = fileURLToPath(new URL("../start.cmake", import.meta.url));
+  const result = spawnSync("cmake", ["-P", script], {
+    cwd, encoding: "utf8", timeout: 10000,
+    env: { ...process.env, [variable]: join(cwd, "prefix;other") },
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("semicolon");
+  expect(existsSync(join(cwd, "prefix"))).toBe(false);
+}, 15000);
+
 test("optional CLI is portable and templates preserve existing project settings", async () => {
   const { cwd, target, invoke } = project();
   writeFileSync(join(cwd, ".clang-format"), "BasedOnStyle: LLVM");
@@ -145,6 +158,13 @@ test("optional CLI is portable and templates preserve existing project settings"
   expect(readFileSync(join(cwd, ".clang-format"), "utf8")).toBe("BasedOnStyle: LLVM");
   expect(existsSync(join(cwd, "CMakePresets.json"))).toBe(true);
   expect(existsSync(join(cwd, ".clangd"))).toBe(true);
+  const original = fileURLToPath(new URL("../cli/", import.meta.url));
+  for (const file of readdirSync(original, { recursive: true })) {
+    const path = join(original, file);
+    if (lstatSync(path).isFile()) {
+      expect(readFileSync(join(target, "tools", file))).toEqual(readFileSync(path));
+    }
+  }
   const build = join(cwd, "native build");
   for (const args of [["-S", join(target, "tools"), "-B", build, "-G", "Ninja"], ["--build", build]]) {
     const result = spawnSync("cmake", args, { encoding: "utf8", timeout: 60000 });
@@ -154,6 +174,9 @@ test("optional CLI is portable and templates preserve existing project settings"
   const cmd = spawnSync(exe, ["--help"], { cwd, encoding: "utf8" });
   expect(cmd.status).toBe(0);
   expect(cmd.stdout).toContain("verify");
+  expect(cmd.stdout).toContain("references/c-cpp/verification.md");
+  expect(cmd.stdout).toContain("focus");
+  expect(cmd.stdout).toContain("doctor");
   const version = spawnSync(exe, ["--version"], { cwd, encoding: "utf8" });
   const metadata = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"));
   expect(version.status).toBe(0);

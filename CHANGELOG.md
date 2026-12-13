@@ -1,6 +1,20 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0] - Unreleased
+
+### Added
+
+- Run `cmake -P start.cmake` to build the C11 verifier and check an example. See QUICKSTART.md.
+- Select one source with `focus --file`. Use a shared agent guide and a portable project skill.
+- Check a host process with Valgrind, measure a time budget, inspect GCC frame reports and compare a supplied mutant with its reference.
+- Check a C harness with CBMC or Frama-C Eva. Use an optional seed directory for libFuzzer.
+- GitHub Actions checks Windows and Linux, including negative tests for incomplete evidence.
+
+### Changed
+
+- Running the checker without arguments prints help and exits successfully. Scripts must select a command explicitly.
+- Existing v1 settings remain supported. Additional checks are opt-in. Once configured, they are required for `verify`.
+- Rebuild the CLI and refresh any installed source snapshot to use the new commands.
 
 ## [1.3.0] - 2026-12-14
 

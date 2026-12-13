@@ -64,10 +64,42 @@ static bool stack_path(Run *r, size_t id)
     return append(path, ".su");
 }
 
+/* Require the default Ninja layout: dir/model -> dir/CMakeFiles/model.dir/. */
+static bool model_prefix(Path prefix, const Run *r)
+{
+    Path exe;
+    if (!built_exe(exe, r, r->cfg.simulation.binary) || !within(r->build, exe)
+        || exe[strlen(r->build)] != '/') {
+        return false;
+    }
+    char *relative = exe + strlen(r->build) + 1U;
+    char *name = strrchr(relative, '/');
+    prefix[0] = '\0';
+    if (name) {
+        *name = '\0';
+        ++name;
+        if (!copy(prefix, CAP, relative) || !append(prefix, "/")) {
+            return false;
+        }
+    } else {
+        name = relative;
+    }
+#ifdef _WIN32
+    char *ext = strrchr(name, '.');
+    if (ext && strcmp(ext, ".exe") == 0) {
+        *ext = '\0';
+    }
+#endif
+    return (bool)(*name && append(prefix, "CMakeFiles/") && append(prefix, name)
+                  && append(prefix, ".dir/"));
+}
+
 static bool frame_reports(Run *r)
 {
     Path path;
-    if (!r || !r->count || r->count > SOURCES) {
+    Path prefix;
+    bool model = false;
+    if (!r || !r->count || r->count > SOURCES || !model_prefix(prefix, r)) {
         return false;
     }
     for (size_t i = 0; i < r->count; ++i) {
@@ -75,8 +107,11 @@ static bool frame_reports(Run *r)
             || !frames(r->json.text, r->cfg.simulation.frame)) {
             return false;
         }
+        if (strncmp(r->files[i], prefix, strlen(prefix)) == 0) {
+            model = true;
+        }
     }
-    return true;
+    return model;
 }
 
 static bool database(Run *r, Mode mode)
