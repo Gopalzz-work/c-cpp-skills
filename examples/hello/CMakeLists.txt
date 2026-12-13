@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(first_check LANGUAGES C)
+enable_testing()
+add_executable(hello hello.c)
+set_target_properties(hello PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+add_test(NAME addition COMMAND hello)
