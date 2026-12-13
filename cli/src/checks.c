@@ -14,7 +14,7 @@ void prove(Run *r)
         return;
     }
     if (r->cfg.eva) {
-        Args args = {{"frama-c", "-eva", "-main", "main", "-no-unicode", source}};
+        Args args = {{"frama-c", "-eva", "-eva-slevel", "32", "-main", "main", "-no-unicode", source}};
         s->ok = (bool)(execute(r, s, args) && load_text(&r->json, s->log)
             && eva_result(r->json.text) && copy(s->detail, CAP, "Eva assertions valid, no reported alarms"));
         return;

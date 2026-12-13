@@ -79,6 +79,12 @@ jobs:
             tail -60 "$(jq -r '.results[0].log' "$RUNNER_TEMP/eva.json")"
             exit 1
           }
+          printf '%s\n' 'static unsigned pressed(unsigned ticks) { return ticks > 128U; }' > "$RUNNER_TEMP/eva/button.h"
+          if ./build/c-cpp prove --project "$RUNNER_TEMP/eva" --json > "$RUNNER_TEMP/invalid.json"; then
+            echo "An invalid assertion passed"
+            exit 1
+          fi
+          jq -e '.results[0].status == "FAIL"' "$RUNNER_TEMP/invalid.json"
 
   integration:
     runs-on: ubuntu-24.04
