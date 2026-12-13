@@ -5,7 +5,19 @@
 #include <string.h>
 
 static const char usage[] =
-    "c-cpp <doctor|check|lint|format|test|sanitize|coverage|fuzz|firmware|verify|compare> [--project DIR] [--json]";
+    "c-cpp <doctor|check|lint|format|test|sanitize|coverage|fuzz|firmware|verify|compare|"
+    "memory|profile|prove|simulate|mutate|focus> [--project DIR] [--file SOURCE] [--json]";
+
+static const char help[] =
+    "First time? From the downloaded source folder run: cmake -P start.cmake\n"
+    "  doctor     List available tools. Missing optional tools are OK.\n"
+    "  test       Build and run the tests in a trusted CMake project.\n"
+    "  check      Test, lint, check style and compile configured boards.\n"
+    "  verify     Run check plus host sanitizers and configured extra checks.\n"
+    "  focus      Check one compiled source with --file relative/path.c.\n"
+    "  firmware   Compile configured boards. Never upload.\n"
+    "Example: c-cpp test --project my-project\n"
+    "Read skills/c-cpp/verification.md for optional checks and settings.";
 
 bool named(const Run *r, const char *name)
 {
@@ -17,7 +29,9 @@ static bool valid(const Run *r)
     return (bool)(named(r, "doctor") || named(r, "check") || named(r, "verify")
         || named(r, "test") || named(r, "format") || named(r, "lint")
         || named(r, "sanitize") || named(r, "coverage") || named(r, "fuzz")
-        || named(r, "firmware") || named(r, "compare"));
+        || named(r, "firmware") || named(r, "compare") || named(r, "memory")
+        || named(r, "profile") || named(r, "prove") || named(r, "simulate")
+        || named(r, "mutate") || named(r, "focus"));
 }
 
 Step *begin(Run *r, const char *name, bool required)
@@ -46,7 +60,7 @@ bool execute(Run *r, Step *s, Args args)
     }
     unsigned timeout = named(r, "doctor") ? 8U : 300U;
     if (!launch(&args, s->log, timeout)) {
-        if (!copy(s->detail, CAP, "Tool unavailable, failed or timed out")) {
+        if (!copy(s->detail, CAP, "Check tool, log or timeout: ") || !append(s->detail, args.v[0])) {
             r->fault = true;
         }
         return false;
@@ -104,8 +118,11 @@ static bool run_checks(Run *r)
         if (named(r, "firmware") || (suite && r->cfg.nboards)) {
             firmware(r);
         }
+        if ((named(r, "prove") || named(r, "verify")) && r->cfg.proof[0]) {
+            prove(r);
+        }
         if (!r->used) {
-            note(r, "TARGET", true, "No applicable project or configuration");
+            note(r, "TARGET", true, "No applicable project. Check --project and .c-cpp.json. See QUICKSTART.md.");
         }
         if (named(r, "verify")) {
             note(r, "POWER OF TEN", false, "Manual review required");
@@ -212,23 +229,28 @@ int main(int argc, char *argv[])
     if (argc == 2 && !strcmp(argv[1], "--version")) {
         return puts("c-cpp " CLI_VERSION " " CLI_REVISION) == EOF ? 1 : 0;
     }
-    if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
-        return puts(usage) == EOF ? 1 : 0;
+    if (argc == 1 || (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h")))) {
+        return puts(usage) == EOF || puts(help) == EOF ? 1 : 0;
     }
-    if (argc < 2 || argc > 5) {
+    if (argc < 2 || argc > 7) {
         return error(false, usage);
     }
     run.command = argv[1];
     for (int i = 2; i < argc; ++i) {
         if (!strcmp(argv[i], "--json") && !json) {
             json = true;
+        } else if (!strcmp(argv[i], "--file") && !run.focus[0] && i + 1 < argc
+                   && argv[i + 1][0] != '-' && printable(argv[i + 1])
+                   && copy(run.focus, CAP, argv[i + 1])) {
+            ++i;
         } else if (!strcmp(argv[i], "--project") && !project && i + 1 < argc && argv[i + 1][0] != '-') {
             project = argv[++i];
         } else {
             return error(json, usage);
         }
     }
-    if (!valid(&run) || !canonical(run.root, project ? project : ".") || !change_dir(run.root)) {
+    if (!valid(&run) || named(&run, "focus") != (bool)(run.focus[0] != 0)
+        || !canonical(run.root, project ? project : ".") || !change_dir(run.root)) {
         return error(json, usage);
     }
     if (!named(&run, "doctor") && !named(&run, "compare") && !settings(&run)) {

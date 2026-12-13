@@ -109,11 +109,63 @@ static bool coverage(const Json *j, Config *c, size_t id)
 static bool fuzz(const Json *j, Config *c, size_t id)
 {
     const char *target = string_at(j, field(j, id, "target"));
+    size_t corpus = field(j, id, "corpus");
     c->runs = 1000;
-    return (bool)(allowed(j, id, " target binary runs ") && identifier(target, ".+-")
+    return (bool)(allowed(j, id, " target binary runs corpus ")
+        && (!corpus || local(c->corpus, string_at(j, corpus))) && identifier(target, ".+-")
         && copy(c->target, CAP, target)
         && local(c->binary, string_at(j, field(j, id, "binary")))
         && limit(j, field(j, id, "runs"), 1, 1000000, &c->runs));
+}
+
+static bool trial(const Json *j, size_t id, Trial *t, bool simulation)
+{
+    if (!id) {
+        return true;
+    }
+    const char *fields = simulation ? " binary expect maxMs maxFrame " : " binary expect maxMs ";
+    const char *expect = string_at(j, field(j, id, "expect"));
+    return (bool)(allowed(j, id, fields) && printable(expect) && copy(t->expect, CAP, expect)
+        && local(t->binary, string_at(j, field(j, id, "binary")))
+        && number(j, field(j, id, "maxMs"), &t->max_ms, 60000U) && t->max_ms > 0
+        && (!simulation || (number(j, field(j, id, "maxFrame"), &t->frame, 1048576U)
+                            && t->frame > 0)));
+}
+
+static bool proof(const Json *j, Config *c, size_t id)
+{
+    if (!id) {
+        return true;
+    }
+    const char *engine = string_at(j, field(j, id, "engine"));
+    if (!engine || !local(c->proof, string_at(j, field(j, id, "source")))) {
+        return false;
+    }
+    c->eva = strcmp(engine, "eva") == 0;
+    if (c->eva) {
+        return allowed(j, id, " engine source ");
+    }
+    return (bool)(!strcmp(engine, "cbmc") && allowed(j, id, " engine source unwind ")
+        && number(j, field(j, id, "unwind"), &c->unwind, 1000U) && c->unwind > 0);
+}
+
+static bool specialist(const Json *j, Config *c)
+{
+    size_t mem = field(j, 1, "memory");
+    size_t profile = field(j, 1, "profile");
+    size_t sim = field(j, 1, "simulate");
+    size_t mut = field(j, 1, "mutation");
+    if (!*c->host && (mem || profile || sim || mut)) {
+        return false;
+    }
+    if (mut && (!allowed(j, mut, " baseline mutant ")
+                || !local(c->baseline, string_at(j, field(j, mut, "baseline")))
+                || !local(c->mutant, string_at(j, field(j, mut, "mutant"))))) {
+        return false;
+    }
+    return (bool)((!mem || local(c->memory, string_at(j, mem)))
+        && trial(j, profile, &c->profile, false) && trial(j, sim, &c->simulation, true)
+        && proof(j, c, field(j, 1, "proof")));
 }
 
 static bool options(const Json *j, Config *c)
@@ -147,7 +199,8 @@ bool settings(Run *r)
     if (!state && !copy(j->text, MAX_INPUT_BYTES, "{}")) {
         return false;
     }
-    if (!decode(j) || !allowed(j, 1, " host preset threaded coverage fuzz boards complexity ")) {
+    if (!decode(j) || !allowed(j, 1, " host preset threaded coverage fuzz boards complexity "
+                               "memory profile simulate mutation proof ")) {
         return false;
     }
     size_t id = field(j, 1, "host");
@@ -161,5 +214,6 @@ bool settings(Run *r)
     if (!id && project && !copy(r->cfg.host, CAP, ".")) {
         return false;
     }
-    return (bool)(options(j, &r->cfg) && boards(j, &r->cfg, field(j, 1, "boards"), r->root));
+    return (bool)(options(j, &r->cfg) && specialist(j, &r->cfg)
+                  && boards(j, &r->cfg, field(j, 1, "boards"), r->root));
 }

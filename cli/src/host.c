@@ -25,6 +25,60 @@ static bool selected(const Json *j, size_t id, const char *target)
     return (bool)(match && (match == output || match[-1] == '/'));
 }
 
+static bool stack_option(Path flag, unsigned bytes)
+{
+    return (bool)(bytes && copy(flag, CAP, "-Werror=stack-usage=") && decimal(flag, bytes, 1));
+}
+
+static bool stack_checked(const char *command, unsigned bytes)
+{
+    Path option;
+    if (!command || !stack_option(option, bytes) || !append(option, " ")) {
+        return false;
+    }
+    const char *match = strstr(command, option);
+    return (bool)(match && match > command && match[-1] == ' '
+        && !strstr(match + strlen(option), "stack-usage") && !strstr(command, " -w "));
+}
+
+/* Reuse the source slots for the expected GCC stack reports in this build only. */
+static bool stack_path(Run *r, size_t id)
+{
+    const Json *j = &r->json;
+    const char *output = string_at(j, field(j, id, "output"));
+    if (absolute(output) && within(r->build, output) && output[strlen(r->build)] == '/') {
+        output += strlen(r->build) + 1U;
+    }
+    if (!output || absolute(output) || strstr(output, "..") || r->count >= SOURCES) {
+        return false;
+    }
+    char *path = r->files[r->count];
+    if (!copy(path, CAP, output)) {
+        return false;
+    }
+    char *ext = strrchr(path, '.');
+    if (!ext || (strcmp(ext, ".o") != 0 && strcmp(ext, ".obj") != 0)) {
+        return false;
+    }
+    *ext = '\0';
+    return append(path, ".su");
+}
+
+static bool frame_reports(Run *r)
+{
+    Path path;
+    if (!r || !r->count || r->count > SOURCES) {
+        return false;
+    }
+    for (size_t i = 0; i < r->count; ++i) {
+        if (!inside(path, r->build, r->files[i]) || !load_text(&r->json, path)
+            || !frames(r->json.text, r->cfg.simulation.frame)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool database(Run *r, Mode mode)
 {
     Json *j = &r->json;
@@ -49,6 +103,7 @@ static bool database(Run *r, Mode mode)
         feedback = false;
         if (r->count >= SOURCES || !canonical(r->files[r->count], file)
             || !within(r->root, r->files[r->count]) || !instrument(command, mode, &feedback)
+            || (mode == SIM && (!stack_checked(command, r->cfg.simulation.frame) || !stack_path(r, i)))
             || (mode == FUZZ && !feedback)) {
             return false;
         }
@@ -82,14 +137,25 @@ static bool configure(Run *r, Step *s, Mode mode, const char *src)
     Path c;
     Path cpp;
     const char *flags = instrumentation(mode);
+    Path stack;
+    if (mode == SIM) {
+        Path option;
+        if (!stack_option(option, r->cfg.simulation.frame)
+            || !copy(stack, CAP, "-Werror -fstack-usage ") || !append(stack, option)) {
+            return false;
+        }
+        flags = stack;
+    }
     if (flags) {
         if (!copy(c, CAP, "-DCMAKE_C_FLAGS=") || !append(c, flags)
             || !copy(cpp, CAP, "-DCMAKE_CXX_FLAGS=") || !append(cpp, flags)) {
             return false;
         }
-        args.v[9] = "-DCMAKE_BUILD_TYPE=Debug";
+        args.v[9] = mode == SIM ? "-DCMAKE_BUILD_TYPE=Release" : "-DCMAKE_BUILD_TYPE=Debug";
         args.v[10] = c;
         args.v[11] = cpp;
+    } else if (mode == TIMED) {
+        args.v[9] = "-DCMAKE_BUILD_TYPE=Release";
     } else if (mode == FUZZ) {
         args.v[9] = "-DC_CPP_FUZZ=ON";
     }
@@ -109,7 +175,8 @@ static bool build(Run *r, Mode mode, const char *name)
         args.v[5] = "--target";
         args.v[6] = r->cfg.target;
     }
-    bool ok = (bool)(configure(r, s, mode, source) && database(r, mode) && execute(r, s, args));
+    bool ok = (bool)(configure(r, s, mode, source) && database(r, mode) && execute(r, s, args)
+                     && (mode != SIM || frame_reports(r)));
     if (!change_dir(r->root)) {
         r->fault = true;
         return false;
@@ -287,6 +354,17 @@ static void coverage(Run *r)
     }
 }
 
+static bool seeded(const char *text)
+{
+    const char prefix[] = "INFO: seed corpus: files: ";
+    const char *p = strstr(text, prefix);
+    if (!p) {
+        return false;
+    }
+    p += sizeof prefix - 1U;
+    return (bool)(*p >= '1' && *p <= '9');
+}
+
 static void fuzz(Run *r)
 {
     if (!build(r, FUZZ, "fuzz")) {
@@ -296,14 +374,49 @@ static void fuzz(Run *r)
     Path exe;
     Path limit = "-runs=";
     if (!s || !decimal(limit, r->cfg.runs, 1)
-        || !inside(exe, r->build, r->cfg.binary)
-        || !change_dir(r->build)) {
+        || !built_exe(exe, r, r->cfg.binary)) {
         return;
     }
-    s->ok = (bool)(execute(r, s, (Args){{exe, limit, "-timeout=5"}})
+    Args args = {{exe, limit, "-timeout=5"}};
+    Path seeds;
+    Path corpus;
+    if (*r->cfg.corpus) {
+        if (!inside(seeds, r->root, r->cfg.corpus) || !join(corpus, r->dir, "new-seeds")
+            || !new_directory(corpus)) {
+            return;
+        }
+        args.v[3] = corpus;
+        args.v[4] = seeds;
+    }
+    if (!change_dir(r->build)) {
+        return;
+    }
+    s->ok = (bool)(execute(r, s, args)
         && load_text(&r->json, s->log) && fuzzed(r->json.text, r->cfg.runs)
+        && (!*r->cfg.corpus || seeded(r->json.text))
         && copy(s->detail, CAP, limit));
     if (!change_dir(r->root)) {
+        r->fault = true;
+    }
+}
+
+static void focus(Run *r)
+{
+    Step *s = begin(r, "FOCUS", true);
+    Path file;
+    if (!s || !inside(file, r->root, r->focus)) {
+        return;
+    }
+    for (size_t i = 0; i < r->count; ++i) {
+        if (strcmp(r->files[i], file) != 0) {
+            continue;
+        }
+        s->ok = (bool)(tidy(r, s, file, 0) && load_text(&r->json, s->log)
+            && !strstr(r->json.text, "Skipping ") && !strstr(r->json.text, "Error while processing")
+            && copy(s->detail, CAP, "One source only, not a full check: ") && append(s->detail, r->focus));
+        return;
+    }
+    if (!copy(s->detail, CAP, "Select a source in compile_commands.json, not a header.")) {
         r->fault = true;
     }
 }
@@ -325,6 +438,30 @@ static bool normal(Run *r)
     return (bool)(!r->fault);
 }
 
+static void extras(Run *r, bool all)
+{
+    bool memory = (bool)((all || named(r, "memory")) && *r->cfg.memory);
+    bool mutation = (bool)((all || named(r, "mutate")) && *r->cfg.baseline);
+    if (!all && (memory || mutation || named(r, "focus")) && !build(r, NORMAL, "normal")) {
+        return;
+    }
+    if (named(r, "focus")) {
+        focus(r);
+    }
+    if (memory) {
+        memcheck(r);
+    }
+    if (mutation) {
+        mutate(r);
+    }
+    if ((all || named(r, "profile")) && *r->cfg.profile.binary && build(r, TIMED, "timed")) {
+        measure(r, &r->cfg.profile);
+    }
+    if ((all || named(r, "simulate")) && *r->cfg.simulation.binary && build(r, SIM, "simulation")) {
+        measure(r, &r->cfg.simulation);
+    }
+}
+
 void host(Run *r)
 {
     if (!r || !r->cfg.host[0]) {
@@ -335,6 +472,7 @@ void host(Run *r)
     if (standard && !normal(r)) {
         return;
     }
+    extras(r, all);
     if (all || named(r, "sanitize")) {
         if (build(r, ASAN, "asan") && !tests(r, "ASAN + UBSAN")) {
             return;

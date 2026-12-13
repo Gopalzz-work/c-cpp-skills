@@ -44,6 +44,11 @@ bool canonical(Path out, const char *path)
     return absolute(out);
 }
 
+bool new_directory(const char *path)
+{
+    return (bool)(absolute(path) && CreateDirectoryA(path, NULL) != 0);
+}
+
 bool workspace(Path out)
 {
     Path base;
@@ -71,6 +76,15 @@ bool workspace(Path out)
 bool environment(const char *key, const char *value)
 {
     return (bool)(key && value && SetEnvironmentVariableA(key, value) != 0);
+}
+
+bool clock_ms(uint64_t *now)
+{
+    if (!now) {
+        return false;
+    }
+    *now = GetTickCount64();
+    return true;
 }
 
 bool change_dir(const char *path)

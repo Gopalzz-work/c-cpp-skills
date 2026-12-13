@@ -39,6 +39,46 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Check a C++ project
         run: ./build/c-cpp test --project tests/fixture
+      - name: Check the example timing budget
+        run: ./build/c-cpp profile --project examples/lab
+      - name: Distinguish the sample mutant
+        run: ./build/c-cpp mutate --project examples/lab
+
+  assurance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare runner tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends valgrind libc6-dbg clang-tidy cppcheck frama-c-base
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/cbmc.deb" https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb
+          echo "b3721aa541038384d7801ea3aeabbcddc3e8845ac8f1cbff637cf8dec7481ac8  $RUNNER_TEMP/cbmc.deb" | sha256sum --check
+          dpkg-deb -x "$RUNNER_TEMP/cbmc.deb" "$RUNNER_TEMP/cbmc"
+          echo "$RUNNER_TEMP/cbmc/usr/bin" >> "$GITHUB_PATH"
+      - name: Build and analyze C11
+        run: |
+          cmake -S cli -B build -G Ninja
+          cmake --build build
+          cppcheck --project=build/compile_commands.json --enable=warning,performance,portability --error-exitcode=1
+          clang-tidy -p build --config-file=skills/c-cpp/clang-tidy-safety-critical.yaml cli/src/*.c cli/src/platform/{paths,posix}.c
+      - name: Test passing and failing projects
+        run: bash tests/advanced.sh build/c-cpp
+      - name: Protect the input corpus
+        run: bash tests/corpus.sh build/c-cpp
+      - name: Check the Eva assertion harness
+        run: |
+          mkdir "$RUNNER_TEMP/eva"
+          cp examples/lab/{proof.c,button.h} "$RUNNER_TEMP/eva/"
+          echo '{"proof":{"source":"proof.c","engine":"eva"}}' > "$RUNNER_TEMP/eva/.c-cpp.json"
+          ./build/c-cpp prove --project "$RUNNER_TEMP/eva" --json > "$RUNNER_TEMP/eva.json" || {
+            jq . "$RUNNER_TEMP/eva.json"
+            tail -60 "$(jq -r '.results[0].log' "$RUNNER_TEMP/eva.json")"
+            exit 1
+          }
 
   integration:
     runs-on: ubuntu-24.04

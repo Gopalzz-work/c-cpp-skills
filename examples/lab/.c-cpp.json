@@ -1,0 +1,7 @@
+{
+  "memory": "button",
+  "profile": { "binary": "button", "expect": "off,on,on", "maxMs": 2000 },
+  "simulate": { "binary": "button", "expect": "off,on,on", "maxMs": 2000, "maxFrame": 1024 },
+  "mutation": { "baseline": "button", "mutant": "mutant" },
+  "proof": { "source": "proof.c", "engine": "cbmc", "unwind": 8 }
+}

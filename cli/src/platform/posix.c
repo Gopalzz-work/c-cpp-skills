@@ -37,6 +37,11 @@ bool canonical(Path out, const char *path)
         && copy(out, CAP, resolved);
 }
 
+bool new_directory(const char *path)
+{
+    return (bool)(absolute(path) && mkdir(path, 0700) == 0);
+}
+
 bool workspace(Path out)
 {
     char pattern[] = "/tmp/c-cpp-XXXXXX";
@@ -49,6 +54,18 @@ bool environment(const char *key, const char *value)
     return key && value && setenv(key, value, 1) == 0; // NOLINT(concurrency-mt-unsafe)
 }
 
+bool clock_ms(uint64_t *now)
+{
+    struct timespec ts = {0};
+    if (!now || clock_gettime(CLOCK_MONOTONIC, &ts) != 0 || ts.tv_sec < 0
+        || (uint64_t)ts.tv_sec > (UINT64_MAX - 999U) / 1000U
+        || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000L) {
+        return false;
+    }
+    *now = (uint64_t)ts.tv_sec * 1000U + (uint64_t)ts.tv_nsec / 1000000U;
+    return true;
+}
+
 bool change_dir(const char *path)
 {
     return absolute(path) && chdir(path) == 0;
@@ -59,9 +76,11 @@ static bool monitor(pid_t pid, unsigned seconds)
     if (pid <= 0 || !seconds || seconds > 300U) {
         return false;
     }
-    const struct timespec delay = {0, 20000000L};
+    /* Short trial processes use finer polling than compilers and test suites. */
+    unsigned hz = seconds == 60U ? 1000U : 50U;
+    const struct timespec delay = {0, seconds == 60U ? 1000000L : 20000000L};
     bool finished = false;
-    for (unsigned tick = 0; tick < seconds * 50U; ++tick) {
+    for (unsigned tick = 0; tick < seconds * hz; ++tick) {
         siginfo_t info = {0};
         int rc = waitid(P_PID, (id_t)pid, &info, WEXITED | WNOHANG | WNOWAIT);
         if (rc < 0 && errno == ECHILD) {

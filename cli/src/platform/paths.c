@@ -56,6 +56,23 @@ bool inside(Path result, const char *base, const char *name)
         && canonical(result, path) && within(base, result));
 }
 
+bool built_exe(Path out, const Run *r, const char *name)
+{
+    if (!out || !r || !name || !*name || !*r->build) {
+        return false;
+    }
+    if (inside(out, r->build, name) && file_state(out) == 1) {
+        return true;
+    }
+#ifdef _WIN32
+    Path native;
+    return (bool)(copy(native, CAP, name) && append(native, EXT)
+        && inside(out, r->build, native) && file_state(out) == 1);
+#else
+    return false;
+#endif
+}
+
 static bool search(Path out, const char *path, const char *name)
 {
     if (!path || !name || !*name) {

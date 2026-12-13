@@ -41,6 +41,12 @@ typedef struct {
     Path root;
 } Board;
 typedef struct {
+    Path binary;
+    Path expect;
+    unsigned max_ms;
+    unsigned frame;
+} Trial;
+typedef struct {
     Path host;
     Path preset;
     bool threaded;
@@ -48,13 +54,22 @@ typedef struct {
     Path objects[OBJECTS];
     size_t count;
     unsigned minimum;
+    Path memory;
+    Trial profile;
+    Trial simulation;
+    Path baseline;
+    Path mutant;
+    Path proof;
+    bool eva;
+    unsigned unwind;
+    Path corpus;
     Path target;
     Path binary;
     unsigned runs;
     Board boards[BOARDS];
     size_t nboards;
 } Config;
-typedef enum { NORMAL, ASAN, TSAN, COVER, FUZZ } Mode;
+typedef enum { NORMAL, ASAN, TSAN, COVER, FUZZ, SIM, TIMED } Mode;
 typedef struct {
     const char *v[MAX_ARGS];
 } Args;
@@ -78,6 +93,7 @@ typedef struct {
     size_t used;
     bool fault;
     const char *command;
+    Path focus;
 } Run;
 
 bool settings(Run *r);
@@ -92,6 +108,14 @@ bool within(const char *base, const char *file);
 bool named(const Run *r, const char *name);
 Step *begin(Run *r, const char *name, bool required);
 bool execute(Run *r, Step *step, Args args);
+bool proof_result(const Json *j);
+bool eva_result(const char *text);
+bool leak_free(const char *text);
+bool frames(const char *text, unsigned limit);
+void prove(Run *r);
+void memcheck(Run *r);
+void measure(Run *r, const Trial *trial);
+void mutate(Run *r);
 void host(Run *r);
 void firmware(Run *r);
 

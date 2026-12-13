@@ -10,6 +10,7 @@
   "fuzz": {
     "target": "sample_fuzz",
     "binary": "sample_fuzz",
+    "corpus": "seeds",
     "runs": 100
   }
 }

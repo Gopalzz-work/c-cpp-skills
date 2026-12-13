@@ -61,6 +61,23 @@ test("performance requires matching work, median, p95 and peak memory", () => {
   expect(measure().status).toBe(1);
 }, 30000);
 
+test("unconfigured specialist checks cannot pass", () => {
+  for (const command of ["memory", "profile", "prove", "simulate", "mutate"]) {
+    expect(run(command).status).toBe(1);
+  }
+  for (const config of [
+    { host: ".", memory: "../bad" }, { proof: { source: "x.c", engine: "anything" } },
+    { host: ".", profile: { binary: "x", expect: "1", maxMs: 0 } },
+    { host: ".", simulate: { binary: "x", maxFrame: 0, expect: "x", maxMs: 10 } },
+    { host: ".", mutation: { baseline: "a", mutant: "../a" } },
+    { host: ".", fuzz: { target: "x", binary: "x", corpus: "../seeds" } },
+  ]) expect(run("verify", config).status).toBe(2);
+}, 30000);
+
+test("a single-file check requires an explicit source", () => {
+  expect(run("focus").status).toBe(2);
+});
+
 test("doctor reports optional tools without requiring a project", () => {
   const { status, report } = run("doctor");
   expect(status).toBe(0);
