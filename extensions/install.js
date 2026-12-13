@@ -9,8 +9,8 @@ export default function register(pi) {
       try {
         const path = await askToInstall({
           cwd: ctx.cwd,
-          select: choices => ctx.ui.select("C/C++ project preset", choices),
-          confirm: (profile, target) => ctx.ui.confirm("Install " + profile + "?", "Create an offline skill in:\n" + target),
+          select: (title, choices) => ctx.ui.select(title, choices),
+          confirm: (profile, summary) => ctx.ui.confirm("Install " + profile + "?", "Create an offline skill in:\n" + summary),
         });
         if (path) ctx.ui.notify("Installed in " + path + ". Use /reload.", "info");
       } catch (error) {

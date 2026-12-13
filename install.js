@@ -11,13 +11,13 @@ async function main() {
   try {
     const path = await askToInstall({
       cwd: process.cwd(),
-      async select(choices) {
+      async select(title, choices) {
         const menu = choices.map((choice, i) => (i + 1) + ". " + choice).join("\n");
-        const answer = await ui.question(menu + "\nSelect a preset or press Enter to cancel: ");
+        const answer = await ui.question(title + "\n" + menu + "\nSelect a number or press Enter to cancel: ");
         return choices[Number(answer) - 1];
       },
-      async confirm(profile, target) {
-        const answer = await ui.question("Install " + profile + " in " + target + "? Type INSTALL to confirm: ");
+      async confirm(profile, summary) {
+        const answer = await ui.question("Install " + profile + " in " + summary + "\nType INSTALL to confirm: ");
         return answer === "INSTALL";
       },
     });

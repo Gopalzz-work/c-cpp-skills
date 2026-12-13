@@ -11,7 +11,13 @@ For GCC and Clang, start with `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conv
 ## 2. Run clang-tidy
 
 1. Use the matching `compile_commands.json`. For CMake with Ninja or Makefiles, a separate configure with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` can produce it. Preserve the project toolchain. Check that the database has the source, language and target options. Build generated headers first.
-2. Run project checks with the project configuration. If none exists, use [clang-tidy.yaml](clang-tidy.yaml) from this skill. Resolve `profile` relative to this guide. Set `build` to the database directory and `source` to an actual translation unit.
+2. Set `build` to the database directory and `source` to a translation unit. Use the nearest project policy automatically:
+
+   ```sh
+   clang-tidy -p "$build" "$source"
+   ```
+
+   Only if no project policy exists, resolve `profile` to [clang-tidy.yaml](clang-tidy.yaml) beside this guide:
 
    ```sh
    clang-tidy --config-file="$profile" --verify-config

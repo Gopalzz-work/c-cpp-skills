@@ -7,7 +7,7 @@ Use the row for the reported check. These notes describe this package's fallback
 | `misc-no-recursion` | A call cycle visible to the analyzer. | Trace the reported cycle. Inspect indirect calls, destructor paths and calls across translation units manually. |
 | `readability-function-size` | The fallback sets a 60-line threshold. Line count and statement count differ. | Separate responsibilities. Inspect nested branches and macro expansions even in short functions. |
 | `bugprone-assert-side-effect` | Some changes to program state inside recognized assertions. | Review custom macros and function calls manually. Move required work outside the assertion. Exercise both debug and release builds. |
-| `bugprone-unused-return-value` | The fallback matches all function names and permits explicit casts to void. | Check partial success and cleanup failures. Review deliberate discards and assignment-like operators manually. |
+| `bugprone-unused-return-value` | All profiles match all function names. Only Safety-critical rejects explicit casts to void. | Check partial success and cleanup failures. Review deliberate discards and assignment-like operators manually. |
 
 ## Examples of evidence
 

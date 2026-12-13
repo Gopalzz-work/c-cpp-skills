@@ -1,6 +1,6 @@
 {
   "name": "c-cpp-skills",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "private": true,
   "description": "Offline C and C++ project skills for coding agents, with desktop and Arduino presets.",

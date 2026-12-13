@@ -26,7 +26,10 @@ function project() {
   const invoke = (options = {}) => run(options.args ?? "", {
     cwd: options.cwd ?? cwd, mode: options.mode ?? "tui", hasUI: options.hasUI ?? true,
     ui: {
-      select: async () => options.profile,
+      select: async (title, choices) => {
+        if (!title.includes("clang-tidy")) return options.profile;
+        return "policy" in options ? options.policy : choices[0];
+      },
       confirm: options.onConfirm ?? (async () => options.confirm),
       notify: (message) => messages.push(message),
     },
@@ -55,6 +58,8 @@ test("registration, automation, cancellation and arguments never install", async
   await invoke({ ...yes, args: "--yes" });
   await invoke({ ...yes, profile: undefined });
   await invoke({ ...yes, profile: "../escape" });
+  await invoke({ ...yes, policy: undefined });
+  await invoke({ ...yes, policy: "../escape" });
   await invoke({ ...yes, confirm: false });
   await invoke({ ...yes, confirm: undefined });
   expect(readdirSync(cwd)).toEqual([]);
@@ -65,11 +70,14 @@ for (const profile of ["Desktop", "Arduino", "Both"]) {
     const { cwd, target, invoke } = project();
     await invoke({ profile, confirm: true });
     const skill = readFileSync(join(target, "SKILL.md"), "utf8");
-    expect(skill.length < 2100).toBe(true);
+    expect(skill.length < 1300).toBe(true);
     expect(skill.includes("## Desktop")).toBe(profile !== "Arduino");
     expect(skill.includes("## Arduino")).toBe(profile !== "Desktop");
     expect(skill.includes(cwd)).toBe(false);
-    expect(readdirSync(cwd)).toEqual([".agents"]);
+    expect(readdirSync(cwd).sort()).toEqual([".agents", ".clang-tidy"]);
+    const config = readFileSync(join(cwd, ".clang-tidy"), "utf8");
+    expect(config.startsWith(profile === "Arduino" ? "# Arduino" : "# Desktop")).toBe(true);
+    expect(config).toBe(readFileSync(join(target, "references/c-cpp/clang-tidy.yaml"), "utf8"));
     const files = readdirSync(target, { recursive: true }).map(f => f.replaceAll("\\", "/"));
     expect(files.filter(f => f.endsWith("SKILL.md"))).toEqual(["SKILL.md"]);
     expect(files.filter(f => f.includes("/cert/")).length).toBe(181);
@@ -83,6 +91,39 @@ for (const profile of ["Desktop", "Arduino", "Both"]) {
     }
   });
 }
+
+test("Safety-critical can apply to either target and appears in the confirmation", async () => {
+  const { cwd, invoke } = project();
+  let preview;
+  await invoke({ profile: "Arduino", policy: "Safety-critical", onConfirm: async (_, message) => {
+    preview = message;
+    return true;
+  } });
+  expect(preview).toContain("Safety-critical");
+  expect(preview).toContain(".clang-tidy");
+  expect(readFileSync(join(cwd, ".clang-tidy"), "utf8")).toContain("# Safety-critical");
+});
+
+test("preserve .clang-tidy before or during installation", async () => {
+  for (const existing of [true, false]) {
+    const { cwd, target, invoke } = project();
+    const file = join(cwd, ".clang-tidy");
+    if (existing) writeFileSync(file, "original");
+    await invoke({ profile: "Both", onConfirm: async () => {
+      if (!existing) writeFileSync(file, "original");
+      return true;
+    } });
+    expect(readFileSync(file, "utf8")).toBe("original");
+    expect(existsSync(join(target, "SKILL.md"))).toBe(true);
+  }
+});
+
+test("skip preserves inherited policies without creating a root file", async () => {
+  const { cwd, target, invoke } = project();
+  await invoke({ profile: "Desktop", policy: "Skip", confirm: true });
+  expect(existsSync(join(cwd, ".clang-tidy"))).toBe(false);
+  expect(existsSync(join(target, "SKILL.md"))).toBe(true);
+});
 
 test("reject the drive root and an alternate HOME before prompting", async () => {
   const { cwd, invoke, messages } = project();
@@ -123,4 +164,5 @@ test("preserve existing files and refuse redirecting directories", async () => {
   symlinkSync(cwd, join(other.cwd, ".agents"), process.platform === "win32" ? "junction" : "dir");
   await other.invoke(yes);
   expect(existsSync(join(cwd, "skills"))).toBe(false);
+  expect(existsSync(join(other.cwd, ".clang-tidy"))).toBe(false);
 });
