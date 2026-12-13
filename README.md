@@ -15,10 +15,11 @@ You can also run `node ../c-cpp-skills/install.js` with a current Node.js releas
 
 1. Select **Desktop**, **Arduino** or **Both** in your terminal.
 2. Choose a root `.clang-tidy` profile or **Skip** to keep inherited settings. Existing files are preserved without a prompt.
-3. Check the destination and profile. Type `INSTALL` to confirm or press Enter to cancel.
-4. Restart your agent or reload its skills.
+3. Choose **Skip**, **CLI only** or **CLI and templates**. Review the displayed paths. The optional templates add missing .clang-format, .clangd, .editorconfig and, for a compatible CMake project without presets, CMakePresets.json.
+4. Type `INSTALL` to confirm or press Enter to cancel.
+5. Restart your agent or reload its skills.
 
-The installer creates `.agents/skills/c-cpp-project/` under the current directory. It copies Markdown and a clang-tidy configuration, not executable code. All internal references are relative. Share this directory in the project if you want the team to use the same snapshot. It remains usable after you move the project or remove the checkout.
+The installer creates `.agents/skills/c-cpp-project/` under the current directory. By default it copies guidance, licenses and a clang-tidy profile. The two CLI options copy C11 source and tests. They do not build or run code. All internal references are relative. Share this directory in the project if you want the team to use the same snapshot. It remains usable after you move the project or remove the checkout.
 
 The installer refuses to replace the project skill. To update, preserve your changes, move the previous snapshot outside skill discovery and run the installer again. Compare the versions before removing the old copy.
 
@@ -31,6 +32,25 @@ The installer refuses to replace the project skill. To update, preserve your cha
   > For C, C++ or Arduino tasks, read .agents/skills/c-cpp-project/SKILL.md first. Open only the references needed for this task.
 
 The installer does not change your instruction files, compiler settings or CI. It has no automatic install hook or noninteractive mode. The terminal command rejects piped input and arguments. Interactive confirmation prevents unattended use through these interfaces. It is not a security boundary against software that controls your terminal or files.
+
+## Verification CLI
+
+Build the native C11 verifier once with CMake 3.22+ and Ninja. No JavaScript runtime is needed for verification. Use an external build directory.
+
+```sh
+cmake -S ../c-cpp-skills/cli -B ../c-cpp-build -G Ninja
+cmake --build ../c-cpp-build
+ctest --test-dir ../c-cpp-build --output-on-failure
+../c-cpp-build/c-cpp doctor
+../c-cpp-build/c-cpp check
+../c-cpp-build/c-cpp verify --json
+```
+
+For the installed source, replace `../c-cpp-skills/cli` with `.agents/skills/c-cpp-project/tools`. Add the build directory to PATH to use `c-cpp`. Rebuild after moving the source tree. See [design limits](cli/SAFETY.md). This is a host aid, not a certified safety tool.
+
+For performance work, use [paired benchmarks](skills/c-cpp/benchmarks.md) and `c-cpp compare`. It checks supplied results, median and p95 times, and peak memory. A 100× goal is a test threshold, not a promise.
+
+A CMake project with CTest works without a configuration file. Add `.c-cpp.json` to select host threading, coverage, fuzzing, complexity limits and Arduino boards. See the [command and configuration guide](skills/c-cpp/verification.md) and [test design notes](skills/c-cpp/testing.md). Each run produces a short summary, a JSON report and local logs. Run only reviewed builds: disconnected settings do not sandbox project scripts.
 
 ## Presets and checks
 
@@ -76,8 +96,13 @@ For a persistent Pi package, run `pi install git:github.com/Gopalzz-work/c-cpp-s
 
 ## Test locally
 
-- `bun test tests/install.test.js` checks all presets, local links, refusal paths and project isolation.
+- `bun test tests` checks presets, refusal paths, result parsing, license copies and project isolation.
+- `c-cpp check --project tests/fixture` builds the sample project. For a full Linux run, use `CC=clang CXX=clang++ c-cpp verify --project tests/fixture` with the matching LLVM tools and runtimes.
 - `bash tests/offline.sh` checks the optional Pi adapter, CERT index and clang-tidy behavior. It needs Pi, Git, jq, Bash, standard shell utilities and clang-tidy. It uses a temporary profile and makes no model request.
+
+## License
+
+Original project files use **GPL-2.0-only WITH Linux-syscall-note**. See [COPYING](COPYING), [GPL version 2](LICENSE) and the [Linux syscall note](Linux-syscall-note). Third-party CERT excerpts retain their original licenses.
 
 ## Sources and limits
 

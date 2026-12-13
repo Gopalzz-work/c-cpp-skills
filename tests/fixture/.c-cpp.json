@@ -1,0 +1,15 @@
+{
+  "threaded": true,
+  "complexity": 12,
+  "coverage": {
+    "binaries": [
+      "sample"
+    ],
+    "minLines": 75
+  },
+  "fuzz": {
+    "target": "sample_fuzz",
+    "binary": "sample_fuzz",
+    "runs": 100
+  }
+}

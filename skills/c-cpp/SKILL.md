@@ -12,6 +12,9 @@ Read callers and tests. Reproduce failures first. For a review, report findings 
 - For firmware or critical code, use fixed capacity after initialization. Apply the [Power of Ten and MISRA review](review.md). A clean analyzer run cannot establish compliance.
 - Build and test with strict warnings. Run clang-tidy with the project's configuration and matching compile database.
 - Run ASan + UBSan in host tests only. Run TSan separately for threads. Compile firmware for the actual board without uploading.
+- Check failure paths, ownership and maintenance cost. For speed or memory goals, [measure against a baseline](benchmarks.md). Never trade correctness for speed.
 - Report failures and gaps by target. Keep instrumentation out of release builds.
+
+For trusted projects with the CLI, use [verification](verification.md) and inspect only failed logs.
 
 Open only what you need: [check commands](checks.md), [examples](offline.md), [CERT C](../secure-c/SKILL.md), [C11 ports](../portable-c/SKILL.md).

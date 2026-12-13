@@ -27,6 +27,7 @@ function project() {
     cwd: options.cwd ?? cwd, mode: options.mode ?? "tui", hasUI: options.hasUI ?? true,
     ui: {
       select: async (title, choices) => {
+        if (title === "Optional project files") return "extras" in options ? options.extras : "Skip";
         if (!title.includes("clang-tidy")) return options.profile;
         return "policy" in options ? options.policy : choices[0];
       },
@@ -60,6 +61,7 @@ test("registration, automation, cancellation and arguments never install", async
   await invoke({ ...yes, profile: "../escape" });
   await invoke({ ...yes, policy: undefined });
   await invoke({ ...yes, policy: "../escape" });
+  await invoke({ ...yes, extras: undefined });
   await invoke({ ...yes, confirm: false });
   await invoke({ ...yes, confirm: undefined });
   expect(readdirSync(cwd)).toEqual([]);
@@ -71,6 +73,10 @@ for (const profile of ["Desktop", "Arduino", "Both"]) {
     await invoke({ profile, confirm: true });
     const skill = readFileSync(join(target, "SKILL.md"), "utf8");
     expect(skill.length < 1300).toBe(true);
+    expect(existsSync(join(target, "LICENSE"))).toBe(true);
+    expect(existsSync(join(target, "COPYING"))).toBe(true);
+    expect(existsSync(join(target, "Linux-syscall-note"))).toBe(true);
+    expect(existsSync(join(target, "tools"))).toBe(false);
     expect(skill.includes("## Desktop")).toBe(profile !== "Arduino");
     expect(skill.includes("## Arduino")).toBe(profile !== "Desktop");
     expect(skill.includes(cwd)).toBe(false);
@@ -124,6 +130,35 @@ test("skip preserves inherited policies without creating a root file", async () 
   expect(existsSync(join(cwd, ".clang-tidy"))).toBe(false);
   expect(existsSync(join(target, "SKILL.md"))).toBe(true);
 });
+
+test("optional CLI is portable and templates preserve existing project settings", async () => {
+  const { cwd, target, invoke } = project();
+  writeFileSync(join(cwd, ".clang-format"), "BasedOnStyle: LLVM");
+  writeFileSync(join(cwd, "CMakeLists.txt"), "# fixture");
+  let preview;
+  await invoke({ profile: "Desktop", extras: "CLI and templates", onConfirm: async (_, text) => {
+    preview = text;
+    return true;
+  } });
+  expect(preview).toContain("tools/CMakeLists.txt");
+  expect(preview).toContain(".editorconfig");
+  expect(readFileSync(join(cwd, ".clang-format"), "utf8")).toBe("BasedOnStyle: LLVM");
+  expect(existsSync(join(cwd, "CMakePresets.json"))).toBe(true);
+  expect(existsSync(join(cwd, ".clangd"))).toBe(true);
+  const build = join(cwd, "native build");
+  for (const args of [["-S", join(target, "tools"), "-B", build, "-G", "Ninja"], ["--build", build]]) {
+    const result = spawnSync("cmake", args, { encoding: "utf8", timeout: 60000 });
+    if (result.status !== 0) throw Error(result.stdout + result.stderr);
+  }
+  const exe = join(build, process.platform === "win32" ? "c-cpp.exe" : "c-cpp");
+  const cmd = spawnSync(exe, ["--help"], { cwd, encoding: "utf8" });
+  expect(cmd.status).toBe(0);
+  expect(cmd.stdout).toContain("verify");
+  const version = spawnSync(exe, ["--version"], { cwd, encoding: "utf8" });
+  const metadata = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"));
+  expect(version.status).toBe(0);
+  expect(version.stdout.startsWith("c-cpp " + metadata.version + " ")).toBe(true);
+}, 120000);
 
 test("reject the drive root and an alternate HOME before prompting", async () => {
   const { cwd, invoke, messages } = project();

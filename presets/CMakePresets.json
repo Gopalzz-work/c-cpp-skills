@@ -1,0 +1,33 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "c-cpp-local",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../${sourceDirName}-c-cpp-local",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "FETCHCONTENT_FULLY_DISCONNECTED": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "c-cpp-local",
+      "configurePreset": "c-cpp-local"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "c-cpp-local",
+      "configurePreset": "c-cpp-local",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ]
+}

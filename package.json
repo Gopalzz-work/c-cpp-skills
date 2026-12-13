@@ -1,6 +1,7 @@
 {
   "name": "c-cpp-skills",
-  "version": "1.2.0",
+  "version": "1.3.0",
+  "license": "GPL-2.0-only WITH Linux-syscall-note",
   "type": "module",
   "private": true,
   "description": "Offline C and C++ project skills for coding agents, with desktop and Arduino presets.",

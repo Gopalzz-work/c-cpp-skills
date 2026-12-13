@@ -1,1 +1,2 @@
 * text=auto eol=lf
+cli/CMakeLists.txt export-subst

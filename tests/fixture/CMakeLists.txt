@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.20)
+project(verification_fixture LANGUAGES CXX)
+enable_testing()
+find_package(Threads REQUIRED)
+
+add_executable(sample main.cpp)
+target_compile_features(sample PRIVATE cxx_std_17)
+target_link_libraries(sample PRIVATE Threads::Threads)
+add_test(NAME sample COMMAND sample)
+
+if(C_CPP_FUZZ)
+  add_executable(sample_fuzz fuzz.cpp)
+  target_compile_options(sample_fuzz PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
+  target_link_options(sample_fuzz PRIVATE -fsanitize=fuzzer,address,undefined)
+endif()

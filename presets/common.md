@@ -11,5 +11,6 @@ On critical paths, use fixed storage after initialization. Keep validation activ
 Build, test and run clang-tidy with project settings. Report gaps by target.
 Host tests only: ASan + UBSan together, TSan separately for threads.
 
+- Test boundary cases and recovery. For performance work, [compare against a baseline](references/c-cpp/benchmarks.md). Keep correctness checks.
 - Safety, firmware or MISRA audit: [manual review](references/c-cpp/review.md). No compliance claims from tool results.
 - As needed: [commands](references/c-cpp/checks.md), [CERT C](references/secure-c/guide.md), [ports](references/portable-c/guide.md).
