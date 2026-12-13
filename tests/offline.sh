@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Use a clean Pi profile. Do not start a model or change the user's settings.
+set -euo pipefail
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+jq -n --arg root "$root" '{packages: [$root]}' > "$tmp/settings.json"
+printf '%s\n' '{"type":"get_commands"}' |
+  pi --agent-dir "$tmp" --offline --no-mcp --no-session --no-approve --mode rpc |
+  jq -es '
+    [ .[] | select(.command == "get_commands" and .success) |
+      .data.commands[] | select(.sourceInfo.origin == "package") |
+      select(.name | test("^(skill:(c-cpp|secure-c|portable-c)|c-cpp-install|c-cpp-check|c-cpp-review|arduino-check)$")) |
+      .name ] | sort == ["arduino-check","c-cpp-check","c-cpp-install","c-cpp-review","skill:c-cpp","skill:portable-c","skill:secure-c"]
+  '
+refs="$root/skills/secure-c/references"
+awk -F " " '/^\| [A-Z]+[0-9]+-C / {print $2}' "$refs/index.md" | sort -u > "$tmp/ids"
+test "$(wc -l < "$tmp/ids")" -eq 181
+while read -r id; do test -s "$refs/cert/$id.md"; done < "$tmp/ids"
+for doc in "$root/README.md" "$root"/skills/*/SKILL.md "$root"/skills/c-cpp/{checks,offline}.md; do
+  while read -r link; do
+    target=${link:2:-1}
+    test -s "${doc%/*}/$target" || { echo "Missing local reference: $doc -> $target" >&2; exit 1; }
+  done < <(grep -oE '\]\([^)]+\)' "$doc")
+done
+echo "PASS: seven Pi commands, local guide links and 181 CERT entries"
+
+profile="$root/skills/c-cpp/clang-tidy.yaml"
+clang-tidy --config-file="$profile" --verify-config
+printf '%s\n' 'int main(void) { return 0; }' > "$tmp/good.c"
+clang-tidy --config-file="$profile" "$tmp/good.c" -- -std=c11
+printf '%s\n' 'int status(void); void test(void) { status(); }' > "$tmp/ignored.c"
+printf '%s\n' 'unsigned test(unsigned n) { return n == 0U ? 0U : test(n - 1U); }' > "$tmp/cycle.cpp"
+expect_error() {
+  if clang-tidy --config-file="$profile" "$tmp/$1" -- "-std=$2" > "$tmp/result" 2>&1; then
+    echo "Unexpected pass: $1" >&2
+    exit 1
+  fi
+  grep -F "$3,-warnings-as-errors" "$tmp/result"
+}
+expect_error ignored.c c11 bugprone-unused-return-value
+expect_error cycle.cpp c++17 misc-no-recursion
+echo "PASS: clang-tidy accepts clean C and rejects both negative tests"
