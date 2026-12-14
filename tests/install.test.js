@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -15,18 +16,18 @@ function project() {
   const cwd = mkdtempSync(join(tmpdir(), "c cpp project "));
   roots.push(cwd);
   const target = join(cwd, ".agents", "skills", "c-cpp-project");
-  let run;
+  const commands = new Map();
   register({
     registerCommand(name, { handler }) {
-      expect(name).toBe("c-cpp-install");
-      run = handler;
+      commands.set(name, handler);
     },
   });
   const messages = [];
-  const invoke = (options = {}) => run(options.args ?? "", {
+  const invoke = (options = {}) => commands.get(options.command ?? "c-cpp-install")(options.args ?? "", {
     cwd: options.cwd ?? cwd, mode: options.mode ?? "tui", hasUI: options.hasUI ?? true,
     ui: {
       select: async (title, choices) => {
+        if (options.command === "c-cpp-setup") throw Error("Unexpected prompt");
         if (title === "Optional project files") return "extras" in options ? options.extras : "Skip";
         if (!title.includes("clang-tidy")) return options.profile;
         return "policy" in options ? options.policy : choices[0];
@@ -35,8 +36,109 @@ function project() {
       notify: (message) => messages.push(message),
     },
   });
-  return { cwd, target, invoke, messages };
+  const setup = options => invoke({ command: "c-cpp-setup", confirm: true, ...options });
+  return { cwd, target, invoke, setup, messages };
 }
+
+test("setup needs one interactive confirmation and never installs through automation", async () => {
+  const { cwd, setup } = project();
+  for (const opts of [{ mode: "rpc" }, { hasUI: false }, { args: "--yes" }, { confirm: false }]) {
+    await setup(opts);
+    expect(readdirSync(cwd)).toEqual([]);
+  }
+  const preview = [];
+  await setup({ onConfirm: async (title, summary) => { preview.push(title + summary); return true; } });
+  expect(preview).toHaveLength(1);
+  expect(preview[0]).toContain("Desktop");
+  expect(preview[0]).toContain("AGENTS.md");
+  const rules = readFileSync(join(cwd, "AGENTS.md"), "utf8");
+  expect(rules).toContain(".agents/skills/c-cpp-project/SKILL.md");
+  expect(rules).toContain("third-party");
+  expect(rules).toContain("exclude");
+});
+
+for (const profile of ["Desktop", "Arduino", "Both"]) {
+  test(`setup detects ${profile} without counting excluded evidence`, async () => {
+    const { cwd, target, setup } = project();
+    for (const folder of ["vendor", "third-party", "generated", "custom/sdk", "sub"]) {
+      mkdirSync(join(cwd, folder), { recursive: true });
+      for (const name of ["example.ino", "CMakeLists.txt"]) writeFileSync(join(cwd, folder, name), "");
+    }
+    writeFileSync(join(cwd, ".gitmodules"), '[submodule "sample"]\n path = sub\n');
+    writeFileSync(join(cwd, ".c-cpp.json"), '{"exclude":["custom/sdk"]}');
+    if (profile !== "Arduino") writeFileSync(join(cwd, "CMakeLists.txt"), "");
+    if (profile !== "Desktop") {
+      mkdirSync(join(cwd, "firmware"));
+      writeFileSync(join(cwd, "firmware/main.ino"), "");
+    }
+    await setup();
+    const skill = readFileSync(join(target, "SKILL.md"), "utf8");
+    expect(skill.includes("## Desktop")).toBe(profile !== "Arduino");
+    expect(skill.includes("## Arduino")).toBe(profile !== "Desktop");
+    expect(existsSync(join(target, "tools/CMakeLists.txt"))).toBe(true);
+  });
+}
+
+test("setup repairs and updates only its files, preserving local instructions and custom changes", async () => {
+  const { cwd, target, setup } = project();
+  const docs = ["AGENTS.md", "CLAUDE.md"].map(name => join(cwd, name));
+  for (const doc of docs) writeFileSync(doc, "My rules\r\n");
+  writeFileSync(join(cwd, ".clang-tidy"), "custom policy");
+  await setup();
+  const original = readFileSync(docs[0], "utf8");
+  expect(original.startsWith("My rules\r\n")).toBe(true);
+  const guide = join(target, "SKILL.md");
+  writeFileSync(guide, "local changes", { flag: "a" });
+  rmSync(join(target, "tools/CMakeLists.txt"));
+  const meta = join(target, ".setup.json");
+  const previous = JSON.parse(readFileSync(meta, "utf8"));
+  const unmodified = "tools/src/config.c";
+  const oldFile = join(target, unmodified);
+  const expected = readFileSync(oldFile, "utf8");
+  writeFileSync(oldFile, "old");
+  previous.files[unmodified] = createHash("sha256").update("old").digest("hex");
+  writeFileSync(meta, JSON.stringify({ ...previous, version: "1.0.0" }));
+  let preview;
+  await setup({ onConfirm: async (title, body) => { preview = title + body; return true; } });
+  expect(preview).toContain("1.0.0");
+  expect(readFileSync(oldFile, "utf8")).toBe(expected);
+  await setup();
+  for (const doc of docs) expect(readFileSync(doc, "utf8")).toBe(original);
+  expect(readFileSync(guide, "utf8")).toContain("local changes");
+  expect(existsSync(join(target, "tools/CMakeLists.txt"))).toBe(true);
+  expect(readFileSync(join(cwd, ".clang-tidy"), "utf8")).toBe("custom policy");
+}, 30000);
+
+test("setup activates a manual snapshot and respects CLAUDE.md alone", async () => {
+  const { cwd, target, invoke, setup } = project();
+  await invoke({ profile: "Arduino", confirm: true });
+  // v2.0.0 used the same preset without the ownership paragraph.
+  const guide = join(target, "SKILL.md");
+  writeFileSync(guide, readFileSync(guide, "utf8").replace(/^Apply rules only to .*\n/m, ""));
+  writeFileSync(join(cwd, "CLAUDE.md"), "Keep");
+  await setup();
+  expect(readFileSync(join(cwd, "CLAUDE.md"), "utf8")).toContain("c-cpp-project");
+  expect(existsSync(join(cwd, "AGENTS.md"))).toBe(false);
+  expect(readFileSync(guide, "utf8")).toContain("## Arduino");
+  expect(readFileSync(guide, "utf8")).toContain("project-owned code");
+}, 30000);
+
+test("setup refuses redirects, unknown snapshots and changed instructions", async () => {
+  const { cwd, target, setup } = project();
+  const doc = join(cwd, "AGENTS.md");
+  await setup({ onConfirm: async () => { writeFileSync(doc, "mine"); return true; } });
+  expect(readFileSync(doc, "utf8")).toBe("mine");
+  expect(existsSync(target)).toBe(false);
+  mkdirSync(target, { recursive: true });
+  writeFileSync(join(target, "SKILL.md"), "mine");
+  await setup();
+  expect(readdirSync(target)).toEqual(["SKILL.md"]);
+  const other = project();
+  symlinkSync(cwd, join(other.cwd, ".agents"), process.platform === "win32" ? "junction" : "dir");
+  await other.setup();
+  expect(existsSync(join(cwd, "skills"))).toBe(false);
+  expect(existsSync(join(other.cwd, "AGENTS.md"))).toBe(false);
+});
 
 test("the standalone command refuses piped answers and non-interactive flags", () => {
   const { cwd } = project();
@@ -68,7 +170,7 @@ test("registration, automation, cancellation and arguments never install", async
 });
 
 for (const profile of ["Desktop", "Arduino", "Both"]) {
-  test(profile + ": portable, small, complete snapshot without nested skill commands", async () => {
+  test(`${profile}: portable, small, complete snapshot without nested skill commands`, async () => {
     const { cwd, target, invoke } = project();
     await invoke({ profile, confirm: true });
     const skill = readFileSync(join(target, "SKILL.md"), "utf8");
@@ -180,7 +282,7 @@ test("optional CLI is portable and templates preserve existing project settings"
   const version = spawnSync(exe, ["--version"], { cwd, encoding: "utf8" });
   const metadata = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"));
   expect(version.status).toBe(0);
-  expect(version.stdout.startsWith("c-cpp " + metadata.version + " ")).toBe(true);
+  expect(version.stdout.startsWith(`c-cpp ${metadata.version} `)).toBe(true);
 }, 120000);
 
 test("reject the drive root and an alternate HOME before prompting", async () => {

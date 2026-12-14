@@ -77,6 +77,7 @@ static bool boards(const Json *j, Config *c, size_t id, const char *root)
             return false;
         }
         Board *b = &c->boards[c->nboards++];
+        b->scope = &c->scope;
         if (!local(b->sketch, string_at(j, field(j, i, "sketch")))
             || !fqbn(b->fqbn, string_at(j, field(j, i, "fqbn")))
             || !limit(j, field(j, i, "flash"), 1, 2147483647U, &b->flash)
@@ -186,6 +187,78 @@ static bool options(const Json *j, Config *c)
         && (!cov || coverage(j, c, cov)) && (!f || fuzz(j, c, f)));
 }
 
+static bool add_path(Scope *scope, const char *s)
+{
+    if (scope->count >= EXCLUDES + MODULES || !local(scope->paths[scope->count], s)
+        || strpbrk(s, "*?[]") || strstr(s, "//") || !strcmp(s, ".") || !strncmp(s, "./", 2)
+        || strstr(s, "/./")) {
+        return false;
+    }
+    char *path = scope->paths[scope->count];
+    size_t n = strlen(path);
+    if (path[n - 1U] == '/') {
+        path[--n] = '\0';
+    }
+    if (n > 1U && !strcmp(path + n - 2U, "/.")) {
+        return false;
+    }
+    ++scope->count;
+    return true;
+}
+
+static bool module_path(Scope *scope, char *line)
+{
+    line += strspn(line, " \t");
+    if (*line++ != '=') {
+        return false;
+    }
+    line += strspn(line, " \t");
+    size_t n = strlen(line);
+    while (n && (line[n - 1U] == ' ' || line[n - 1U] == '\t')) {
+        line[--n] = '\0';
+    }
+    if (n >= 2 && *line == '"' && line[n - 1U] == '"') {
+        line[n - 1U] = '\0';
+        ++line;
+    }
+    return add_path(scope, line);
+}
+
+static bool exclusions(Run *r)
+{
+    Json *j = &r->json;
+    Scope *scope = &r->cfg.scope;
+    size_t id = field(j, 1, "exclude");
+    if (id && j->token[id].kind != '[') {
+        return false;
+    }
+    for (size_t i = id + 1U; i < j->token[id].next; i = j->token[i].next) {
+        if (scope->count >= EXCLUDES || !add_path(scope, string_at(j, i))) {
+            return false;
+        }
+    }
+    /* Parse standard Git path entries without executing Git or its helpers. */
+    if (file_state(".gitmodules") == 0) {
+        return true;
+    }
+    if (!load_text(j, ".gitmodules")) {
+        return false;
+    }
+    char *line = j->text;
+    while (*line) {
+        char *next = line + strcspn(line, "\r\n");
+        if (*next) {
+            *next++ = '\0';
+        }
+        line += strspn(line, " \t");
+        if (!strncmp(line, "path", 4) && !module_path(scope, line + 4)) {
+            return false;
+        }
+        line = next;
+    }
+    return true;
+}
+
 bool settings(Run *r)
 {
     if (!r || !*r->root) {
@@ -200,7 +273,7 @@ bool settings(Run *r)
         return false;
     }
     if (!decode(j) || !allowed(j, 1, " host preset threaded coverage fuzz boards complexity "
-                               "memory profile simulate mutation proof ")) {
+                               "memory profile simulate mutation proof exclude ")) {
         return false;
     }
     size_t id = field(j, 1, "host");
@@ -215,5 +288,5 @@ bool settings(Run *r)
         return false;
     }
     return (bool)(options(j, &r->cfg) && specialist(j, &r->cfg)
-                  && boards(j, &r->cfg, field(j, 1, "boards"), r->root));
+                  && boards(j, &r->cfg, field(j, 1, "boards"), r->root) && exclusions(r));
 }

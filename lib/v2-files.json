@@ -1,0 +1,23 @@
+{
+  "tools/src/checks.c": "2b7f3fe7f836a9450cba9665ba0284e14b0eb53bbab05ee3f94e8515c5cec292",
+  "SKILL.md": [
+    "b93535089dcc67f6eb41d464d61ccd3c0f49678a13e26f1e85930e7371e51b10",
+    "b6c1360fb2ae747df290d8ea51079c8a664daead3681f996433450969cd359d9",
+    "1967429a86f62bfca9cda765401decebe046f1662f1e2c604181f1a195beab10",
+    "469d873dadf3d566b0237337b6e65975cb74808161e298713e54b210fe87e013",
+    "0cd0aab299f1846609b9b5027cba161e1e5af6ffb0ab87633ae07478755062f5",
+    "4e036352c8d5275aeaf4a8fb9ee19ef0d3ca6eaceb606d81a13694e509a985b8"
+  ],
+  "tools/src/config.c": "d3e012f7c4886824c942fa7ef7610fb04727f7e025a88e15f0a8f7ec294eca87",
+  "tools/src/evidence.c": "4ef40815c15d40ddd0374dcf821e7e5648b5da3e967a0a3a8aec8c185d7cfadd",
+  "tools/src/host.c": "d962211ccf739c4b2266e7689350d843b17f045eea4d6f00e67a2f41b226d81a",
+  "tools/src/json.c": "ebdd1d8d610dfd340312578159ccd29cbf0dbfe41ecdbc266a83e01219da74a3",
+  "tools/src/main.c": "c24418110ab22fa040dc4dd40d3b6b140ae9ca54491ef7fcbed17191abcb2e69",
+  "tools/src/platform/paths.c": "11a104a32c7cf2c7a90e9b146a6ef900910d0ec0e9a7d1e14118e05f0bf42b9d",
+  "tools/src/verify.h": "c4173266db12ea14c7573655df078899d3e0d722b19641873d57d6af6f38401c",
+  "references/c-cpp/agents.md": "c6041d89c205c47c93bb1d7a94574d80a7c2975e71d3faa310fcb85a4eea9e28",
+  "references/c-cpp/verification.md": "d513433a046751bf2ce2f857f67991fd0c8b3719932eedbbaaa4cab9ac32f343",
+  "references/c-cpp/guide.md": "c72b55f00dcfb3d0c750c6b43fa6b5b7eb03a4c4adc883e82bd3efeb2d64c700",
+  "tools/SAFETY.md": "7815193fc1d1da633bc348a4574c6f6fa986ae4fcf609b75a2affebd2f048451",
+  "tools/tests/test.c": "30f1fc1085f716a39c2a559e7ad023d432be74496cf67a4c6040dd9ec06e53c0"
+}

@@ -183,7 +183,7 @@ static bool section(const Json *j, size_t id, const char *key, unsigned *bytes)
     return found;
 }
 
-static bool warnings(const Json *j, size_t id, const char *root, unsigned *count)
+static bool warnings(const Json *j, size_t id, const Board *board, unsigned *count)
 {
     if (!id || j->token[id].kind == 'n') {
         return true;
@@ -201,7 +201,7 @@ static bool warnings(const Json *j, size_t id, const char *root, unsigned *count
         }
         const char *file = string_at(j, field(j, i, "file"));
         Path resolved;
-        if (!file || !canonical(resolved, file) || within(root, resolved)) {
+        if (!file || !canonical(resolved, file) || !excluded(board->scope, board->root, resolved)) {
             return false;
         }
         ++*count;
@@ -220,7 +220,7 @@ bool budget(const Json *j, const Board *b, Path detail)
     unsigned ram = 0;
     unsigned external = 0;
     if (!section(j, sections, "text", &flash) || !flash || !section(j, sections, "data", &ram)
-        || !warnings(j, field(j, result, "diagnostics"), b->root, &external)) {
+        || !warnings(j, field(j, result, "diagnostics"), b, &external)) {
         return false;
     }
     return (bool)(copy(detail, CAP, "flash ") && decimal(detail, flash, 1)

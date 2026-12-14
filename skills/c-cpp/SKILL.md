@@ -6,7 +6,7 @@ description: C/C++ changes, checks and reviews for desktop or Arduino. Prefer th
 # C/C++ offline
 
 Use project rules, local headers and installed tools. No downloads. Preserve the ABI and dialect.
-Read callers and tests. Reproduce failures first. For a review, report findings without edits.
+Apply coding rules only to [project-owned code](verification.md). Skip third-party files, generated output and `.c-cpp.json` exclusions. Read callers and tests. Reproduce failures first. For a review, report findings without edits.
 
 - Check bounds, overflow, ownership, error paths and shutdown. Bound retries and hidden work.
 - For firmware or critical code, use fixed capacity after initialization. Apply the [Power of Ten and MISRA review](review.md). A clean analyzer run cannot establish compliance.

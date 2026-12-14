@@ -70,6 +70,26 @@ bool load_text(Json *j, const char *file)
     return true;
 }
 
+bool json_string(FILE *f, const char *text)
+{
+    if (!f || !text || fputc('"', f) == EOF) {
+        return false;
+    }
+    for (size_t i = 0; i <= MAX_INPUT_BYTES; ++i) {
+        unsigned char c = (unsigned char)text[i];
+        if (!c) {
+            return fputc('"', f) != EOF;
+        }
+        if ((c == '"' || c == '\\') && fputc('\\', f) == EOF) {
+            return false;
+        }
+        if (c < 32U || c > 126U || fputc(c, f) == EOF) {
+            return false;
+        }
+    }
+    return false;
+}
+
 static bool digit(char c)
 {
     return (bool)(c >= '0' && c <= '9');

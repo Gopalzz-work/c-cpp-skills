@@ -39,6 +39,15 @@ Use printable ASCII paths without quotes. Use forward slashes in the configurati
 
 See [extra checks](advanced.md) for the settings and limitations. See [agent use](agents.md) for compact reporting. Standalone `compare` and `focus` are not part of `verify`.
 
+## Source ownership
+
+Check coding rules only on project-owned code. Do not edit excluded code to meet a rule. Keep checking the project's integration code. Report genuine build errors, test failures and runtime faults even if a dependency is involved.
+
+- Skip directory components `third_party`, `third-party`, `thirdparty`, `vendor`, `external`, `deps`, `_deps`, `node_modules`, `vcpkg_installed`, `.pio`, `generated`, `build`, `cmake-build-*`, `CMakeFiles`, `out`, `.agents`, `.pi` and `.git`. Skip nested Git repositories and submodule paths listed in standard `.gitmodules` path entries.
+- Add up to 32 exact, project-relative file or directory paths to `exclude` in `.c-cpp.json`. Use forward slashes, no glob patterns, absolute paths or dot steps. Example: `{"exclude":["libs/legacy-sdk","drivers/vendor-sdk"]}`. Directory names and configured prefixes match complete components, case-insensitively. List other generated files or downloaded sources here. Ownership cannot be inferred from arbitrary filenames.
+- CMake builds the full project. The verifier selects owned compile entries for lint, format, focus and instrumentation evidence. A normal build and CTest can run with no owned sources. Lint cannot pass without owned sources. The verifier treats excluded Arduino warnings as external. Errors still fail. Whole-binary measurements, runtime tests and project compiler options still apply.
+- clang-tidy checks main sources. Cppcheck reads a filtered database. The verifier checks the reported file of each finding against the same ownership rules. Review project-owned headers separately. For nonstandard include spellings, check the reported paths. Other tools and direct analyzer runs do not read these exclusions.
+
 ## Project settings
 
 Without a config file, the CLI uses a root CMakeLists.txt. It never guesses a board.
@@ -62,7 +71,7 @@ Create `.c-cpp.json` at the project root to specify targets and budgets. Only in
 - Set `host` to the relative CMake directory or `false` for firmware only. Use a single-configuration generator that exports compile_commands.json. The default is Ninja. Use CMake 3.22 or newer. Use `preset` for a compatible local configure preset. Keep machine paths in CMakeUserPresets.json.
 - Register tests with CTest. Use any test library. Set `threaded` for host concurrency. A disabled check gives no race evidence.
 - Use GCC or Clang with matching sanitizer runtimes. Select compilers with CC and CXX. The diagnostic builds set C and C++ flags in isolated Debug trees. Put essential ABI flags on project targets. Inspect the compilation database for cross-build differences. Do not use a firmware toolchain for host tests.
-- clang-tidy uses the nearest policy or the bundled fallback. Cppcheck reads the database directly. Formatting covers compiled source files with a local style. Review headers and excluded sources separately.
+- clang-tidy uses the nearest policy or the bundled fallback. Formatting covers owned compiled sources with a local style.
 - `complexity` is the clang-tidy cognitive complexity threshold. It is not a proof of termination.
 - Use matching Clang, llvm-profdata and llvm-cov versions for coverage. Binary paths are relative to the new build tree. Add .exe on Windows. The threshold applies to lines in the selected binaries, not necessarily the entire project.
 - For fuzzing, expose a target when CMake variable `C_CPP_FUZZ` is ON. Compile each source of that target with libFuzzer instrumentation. Use a CMake version that records the target object path in the compilation database. Check linked libraries separately. Link the executable with the fuzzer runtime. Use a 1 to 1000000 run limit. The default is 1000. Keep failing inputs from the fuzz directory. To reuse seeds, add a project-relative `corpus` folder under `fuzz`.

@@ -13,6 +13,12 @@ void prove(Run *r)
     if (!s || !inside(source, r->root, r->cfg.proof) || file_state(source) != 1) {
         return;
     }
+    if (excluded(&r->cfg.scope, r->root, source)) {
+        if (!copy(s->detail, CAP, "The configured proof source is excluded")) {
+            r->fault = true;
+        }
+        return;
+    }
     if (r->cfg.eva) {
         Args args = {{"frama-c", "-eva", "-eva-slevel", "32", "-main", "main", "-no-unicode", source}};
         s->ok = (bool)(execute(r, s, args) && load_text(&r->json, s->log)

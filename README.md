@@ -23,11 +23,36 @@ The demo builds the checker and tests [a small example](examples/hello/hello.c).
 | Check one changed file | `c-cpp focus --file src/main.c` |
 | Check for leaks | [Memory and ownership](skills/c-cpp/advanced.md) |
 | Set timing or stack limits | [Button lab](examples/lab/README.md) |
-| Use a coding agent | Choose Desktop, Arduino or Both in the installer below. |
+| Use a coding agent | In Pi, run `/c-cpp-setup` from your project root. |
 
 Use the printed checker path in place of `c-cpp` until you add the checker folder to PATH. Only run checks on trusted projects. See the [release notes](CHANGELOG.md) for changes.
 
-## Install in a project
+## Set up a project in Pi
+
+With the Pi package loaded (see **Optional Pi adapter** below), open your project root and run:
+
+```text
+/c-cpp-setup
+```
+
+Check the detected preset and paths. Confirm once. Use `/reload` or restart your agent to load the rules. Setup copies the skill and native verifier source, not a binary. It never builds the project or installs tools. Build the checker as shown under **Verification CLI** before first use and rebuild it after an update.
+
+- Desktop: a CMake project or configured host. Arduino: a sketch or configured board. Both: evidence of both. Without a board signal, setup defaults to Desktop. Use the manual installer first for another choice.
+- Setup manages one marked section in each existing root `AGENTS.md` and `CLAUDE.md`. If neither exists, it creates `AGENTS.md`. Put personal rules outside the markers. Agents that load these instructions must use the project preset, fix violations before completing changes and report missing checks. No Git hooks or CI changes.
+- Rerun to repair missing files or update the installed preset. Setup uses checksums in the skill's `.setup.json` to keep local edits. It preserves unrecognized files in older snapshots. Review any reported differences before building.
+- Setup keeps the analyzer profile inside the snapshot so dependencies do not inherit a new root policy. Existing analyzer settings stay in place.
+
+### Third-party code
+
+Apply coding rules only to project-owned files. Dependencies still build and link. The verifier skips common dependency directories, Git submodules, generated and build trees. Add nonstandard paths to the existing root `.c-cpp.json`, for example:
+
+```json
+{ "exclude": ["libs/legacy-sdk", "drivers/vendor-sdk"] }
+```
+
+See [scope and limits](skills/c-cpp/verification.md). This setting does not change your editor, build system or separate analyzer runs.
+
+## Manual installation
 
 From your project root, clone the bundle alongside your project. Review the source before running the installer.
 
@@ -46,7 +71,7 @@ You can also run `node ../c-cpp-skills/install.js` with a current Node.js releas
 
 The installer creates `.agents/skills/c-cpp-project/` under the current directory. By default it copies guidance, licenses and a clang-tidy profile. The two CLI options copy C11 source and tests. They do not build or run code. All internal references are relative. Share this directory in the project if you want the team to use the same snapshot. It remains usable after you move the project or remove the checkout.
 
-The installer refuses to replace the project skill. To update, preserve your changes, move the previous snapshot outside skill discovery and run the installer again. Compare the versions before removing the old copy.
+The manual installer refuses to replace the project skill. Use `/c-cpp-setup` to activate it in Pi. To update manually, preserve your changes, move the previous snapshot outside skill discovery and run the installer again. Compare the versions before removing the old copy.
 
 ### Agent support
 
@@ -54,9 +79,9 @@ The installer refuses to replace the project skill. To update, preserve your cha
 - **Agents with another skills directory:** place the entire generated `c-cpp-project` folder in that directory instead. Keep its references together.
 - **Agents that read project instructions:** add this line to the project's instruction file, such as `AGENTS.md` or `CLAUDE.md`:
 
-  > For C, C++ or Arduino tasks, read .agents/skills/c-cpp-project/SKILL.md first. Open only the references needed for this task.
+  > For project-owned C, C++ or Arduino tasks, read .agents/skills/c-cpp-project/SKILL.md first. Skip dependencies, generated code and paths in `.c-cpp.json` `exclude`.
 
-The installer does not change your instruction files, compiler settings or CI. It has no automatic install hook or noninteractive mode. The terminal command rejects piped input and arguments. Interactive confirmation prevents unattended use through these interfaces. It is not a security boundary against software that controls your terminal or files.
+The manual installer does not change your instruction files, compiler settings or CI. It has no automatic install hook or noninteractive mode. The terminal command rejects piped input and arguments. Interactive confirmation prevents unattended use through these interfaces. It is not a security boundary against software that controls your terminal or files.
 
 ## Verification CLI
 
@@ -107,10 +132,11 @@ To try the reviewed checkout from the project root:
 pi --offline --no-mcp -e ../c-cpp-skills
 ```
 
-For a persistent Pi package, run `pi install git:github.com/Gopalzz-work/c-cpp-skills`. Use `/reload` after updating. Disable duplicate standalone copies of the same skills. The adapter registers a command, not a model tool.
+For a persistent Pi package, run `pi install git:github.com/Gopalzz-work/c-cpp-skills`. Use `/reload` after updating. Disable duplicate standalone copies of the same skills. The adapter registers interactive commands, not model tools.
 
 | Pi command | Purpose |
 | --- | --- |
+| `/c-cpp-setup` | Detect the preset, install or update the verifier source, and activate project rules with one confirmation. |
 | `/c-cpp-install` | In the terminal UI, choose and confirm a project preset. No RPC, print, JSON or automatic installation. |
 | `/skill:c-cpp` | Use the full desktop and Arduino guide. |
 | `/skill:secure-c` | Review C with the local CERT index. |

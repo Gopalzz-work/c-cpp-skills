@@ -5,6 +5,7 @@ description: Project preset for C/C++ changes, reviews and checks. Prefer this o
 
 # C/C++ offline
 
+Apply rules only to [project-owned code](references/c-cpp/verification.md). Skip dependencies and generated files.
 Keep the project ABI and dialect. Read callers and tests. No downloads.
 Check bounds, ownership and recovery. Bound loops and retries. Avoid recursion.
 On critical paths, use fixed storage after initialization. Keep validation active in release builds.

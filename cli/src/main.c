@@ -138,26 +138,6 @@ static bool run_checks(Run *r)
     return (bool)(!r->fault && r->used > 0);
 }
 
-static bool quoted(FILE *f, const char *text)
-{
-    if (!f || !text || fputc('"', f) == EOF) {
-        return false;
-    }
-    for (size_t i = 0; i < CAP; ++i) {
-        unsigned char c = (unsigned char)text[i];
-        if (!c) {
-            return fputc('"', f) != EOF;
-        }
-        if ((c == '"' || c == '\\') && fputc('\\', f) == EOF) {
-            return false;
-        }
-        if (c < 32U || c > 126U || fputc(c, f) == EOF) {
-            return false;
-        }
-    }
-    return false;
-}
-
 static const char *status(const Step *s)
 {
     if (s->ok) {
@@ -168,20 +148,20 @@ static const char *status(const Step *s)
 
 static bool report(FILE *f, const Run *r, bool ok)
 {
-    if (!f || !r || fputs("{\"command\":", f) == EOF || !quoted(f, r->command)
-        || fputs(",\"root\":", f) == EOF || !quoted(f, r->root)
-        || fputs(",\"directory\":", f) == EOF || !quoted(f, r->dir)
+    if (!f || !r || fputs("{\"command\":", f) == EOF || !json_string(f, r->command)
+        || fputs(",\"root\":", f) == EOF || !json_string(f, r->root)
+        || fputs(",\"directory\":", f) == EOF || !json_string(f, r->dir)
         || fputs(ok ? ",\"ok\":true" : ",\"ok\":false", f) == EOF
         || fputs(",\"results\":[", f) == EOF) {
         return false;
     }
     for (size_t i = 0; i < r->used; ++i) {
         const Step *s = &r->steps[i];
-        if ((i && fputc(',', f) == EOF) || fputs("{\"name\":", f) == EOF || !quoted(f, s->name)
-            || fputs(",\"status\":", f) == EOF || !quoted(f, status(s))
+        if ((i && fputc(',', f) == EOF) || fputs("{\"name\":", f) == EOF || !json_string(f, s->name)
+            || fputs(",\"status\":", f) == EOF || !json_string(f, status(s))
             || fputs(s->required ? ",\"required\":true" : ",\"required\":false", f) == EOF
-            || fputs(",\"detail\":", f) == EOF || !quoted(f, s->detail)
-            || fputs(",\"log\":", f) == EOF || !quoted(f, s->log) || fputc('}', f) == EOF) {
+            || fputs(",\"detail\":", f) == EOF || !json_string(f, s->detail)
+            || fputs(",\"log\":", f) == EOF || !json_string(f, s->log) || fputc('}', f) == EOF) {
             return false;
         }
     }

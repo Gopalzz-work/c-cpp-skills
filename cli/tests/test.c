@@ -124,6 +124,18 @@ static bool assurance(Json *j)
         && !leak_free("All heap blocks were freed -- no leaks are possible\nERROR SUMMARY: 1 errors"));
 }
 
+static bool ownership(void)
+{
+    static const Scope scope = {.paths = {"libs/sdk", "generated.c"}, .count = 2};
+    return (bool)(excluded(&scope, "/p", "/p/sub/Third_Party/api.c")
+        && excluded(&scope, "/p", "/p/cmake-build-debug/mod.c")
+        && excluded(&scope, "/p", "/p/libs/sdk/header.h")
+        && excluded(&scope, "/p", "/p/generated.c")
+        && excluded(&scope, "/p", "/other/src.c")
+        && !excluded(&scope, "/p", "/p/libs/sdk2/api.c")
+        && !excluded(&scope, "/vendor/p", "/vendor/p/src/vendor_api.c"));
+}
+
 int main(void)
 {
     static Json j;
@@ -142,5 +154,5 @@ int main(void)
     if (!bounds(&j)) {
         return 5;
     }
-    return assurance(&j) ? 0 : 6;
+    return assurance(&j) && ownership() ? 0 : 6;
 }

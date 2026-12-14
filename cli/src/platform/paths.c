@@ -49,6 +49,74 @@ bool within(const char *base, const char *file)
     return (bool)(strncmp(base, file, n) == 0 && (!file[n] || file[n] == '/' || base[n - 1U] == '/'));
 }
 
+static unsigned char lower(unsigned char c)
+{
+    return (unsigned char)(c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c);
+}
+
+static bool matches(const char *path, bool prefix, const char *name)
+{
+    size_t length = strlen(name);
+    for (size_t i = 0; i < length; ++i) {
+        if (!path[i] || lower((unsigned char)name[i]) != lower((unsigned char)path[i])) {
+            return false;
+        }
+    }
+    return (bool)(prefix || !path[length] || path[length] == '/');
+}
+
+static const char *const names[] = {
+    "third_party", "third-party", "thirdparty", "vendor", "external", "_deps", "deps",
+    "node_modules", "vcpkg_installed", "build", "CMakeFiles", "generated", "out", ".pio",
+    ".agents", ".pi", ".git"
+};
+
+static bool dependency(const char *file, size_t n, const char *part)
+{
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i) {
+        if (matches(part, false, names[i])) {
+            return true;
+        }
+    }
+    if (matches(part, true, "cmake-build-")) {
+        return true;
+    }
+    Path marker;
+    if (n + sizeof "/.git" > CAP || !copy(marker, CAP, file)) {
+        return false;
+    }
+    marker[n] = '\0';
+    return (bool)(append(marker, "/.git") && file_state(marker) != 0);
+}
+
+/* Match components below the root, never a substring of an owned name. */
+bool excluded(const Scope *scope, const char *root, const char *file)
+{
+    if (!within(root, file)) {
+        return true;
+    }
+    const char *path = file + strlen(root);
+    if (*path == '/') {
+        ++path;
+    }
+    for (size_t i = 0; scope && i < scope->count; ++i) {
+        if (matches(path, false, scope->paths[i])) {
+            return true;
+        }
+    }
+    for (const char *part = path; *part;) {
+        const char *slash = strchr(part, '/');
+        if (!slash) {
+            break;
+        }
+        if (dependency(file, (size_t)(slash - file), part)) {
+            return true;
+        }
+        part = slash + 1;
+    }
+    return false;
+}
+
 bool inside(Path result, const char *base, const char *name)
 {
     Path path;

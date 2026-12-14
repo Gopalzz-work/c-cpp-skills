@@ -114,6 +114,32 @@ static bool frame_reports(Run *r)
     return model;
 }
 
+/* Keep CMake's database intact. Both analyzers consume the same owned entries. */
+static bool analysis_database(Run *r, const size_t *ids)
+{
+    if (!join(r->analysis, r->dir, "owned") || !new_directory(r->analysis)
+        || !join(r->database, r->analysis, "compile_commands.json")) {
+        return false;
+    }
+    FILE *f = fopen(r->database, "wbx");
+    if (!f) {
+        return false;
+    }
+    const Json *j = &r->json;
+    bool ok = fputc('[', f) != EOF;
+    for (size_t i = 0; ok && i < r->count; ++i) {
+        const char *dir = string_at(j, field(j, ids[i], "directory"));
+        const char *cmd = string_at(j, field(j, ids[i], "command"));
+        ok = (bool)((!i || fputc(',', f) != EOF)
+            && fputs("{\"directory\":", f) != EOF && json_string(f, dir)
+            && fputs(",\"command\":", f) != EOF && json_string(f, cmd)
+            && fputs(",\"file\":", f) != EOF && json_string(f, r->files[i])
+            && fputc('}', f) != EOF);
+    }
+    ok = (bool)(ok && fputc(']', f) != EOF);
+    return (bool)(fclose(f) == 0 && ok);
+}
+
 static bool database(Run *r, Mode mode)
 {
     Json *j = &r->json;
@@ -122,6 +148,7 @@ static bool database(Run *r, Mode mode)
         || !decode(j) || j->token[1].kind != '[') {
         return false;
     }
+    size_t ids[SOURCES] = {0};
     bool feedback = false;
     for (size_t i = 2; i < j->end; i = j->token[i].next) {
         const char *file = string_at(j, field(j, i, "file"));
@@ -129,22 +156,34 @@ static bool database(Run *r, Mode mode)
         if (!absolute(file) || !command) {
             return false;
         }
-        if (!translation_unit(file) || !within(r->root, file)) {
+        if (!translation_unit(file) || excluded(&r->cfg.scope, r->root, file)) {
             continue;
         }
         if (mode == FUZZ && !selected(j, i, r->cfg.target)) {
             continue;
         }
+        Path resolved;
+        if (!canonical(resolved, file) || !within(r->root, resolved)) {
+            return false;
+        }
+        if (strcmp(file, resolved) != 0 && excluded(&r->cfg.scope, r->root, resolved)) {
+            continue;
+        }
         feedback = false;
-        if (r->count >= SOURCES || !canonical(r->files[r->count], file)
-            || !within(r->root, r->files[r->count]) || !instrument(command, mode, &feedback)
+        if (r->count >= SOURCES || !copy(r->files[r->count], CAP, resolved)
+            || !instrument(command, mode, &feedback)
             || (mode == SIM && (!stack_checked(command, r->cfg.simulation.frame) || !stack_path(r, i)))
             || (mode == FUZZ && !feedback)) {
             return false;
         }
-        ++r->count;
+        ids[r->count++] = i;
     }
-    return r->count > 0;
+    if (!r->count) {
+        /* Build dependencies and run CTest, but do not claim analysis evidence. */
+        return (bool)(mode == NORMAL && j->end > 2);
+    }
+    return (bool)(mode != NORMAL || named(r, "test") || named(r, "format")
+        || named(r, "memory") || named(r, "mutate") || analysis_database(r, ids));
 }
 
 static const char *instrumentation(Mode mode)
@@ -265,7 +304,7 @@ static int policy(const char *file, const Run *r, const char *name)
 
 static bool tidy(Run *r, Step *s, const char *file, unsigned threshold)
 {
-    Args args = {{"clang-tidy", "-p", r->build, "--warnings-as-errors=*", file}};
+    Args args = {{"clang-tidy", "-p", r->analysis, "--warnings-as-errors=*", file, "--header-filter=^$"}};
     Path config;
     if (threshold) {
         if (!copy(config, CAP, "--config={Checks: '-*,readability-function-cognitive-complexity', "
@@ -273,14 +312,14 @@ static bool tidy(Run *r, Step *s, const char *file, unsigned threshold)
             || !decimal(config, threshold, 1) || !append(config, "'}}")) {
             return false;
         }
-        args.v[5] = config;
+        args.v[6] = config;
     } else {
         int state = policy(file, r, ".clang-tidy");
         if (state < 0) {
             return false;
         }
         if (!state) {
-            args.v[5] = "--config-file=" POLICY_FILE;
+            args.v[6] = "--config-file=" POLICY_FILE;
         }
     }
     return execute(r, s, args);
@@ -302,15 +341,51 @@ static void analyze(Run *r, unsigned threshold)
         && copy(s->detail, CAP, "All project source entries"));
 }
 
+/* In quiet mode Cppcheck emits one line per finding. Reject unrecognized
+ * output and tool failures. Scope included headers by the reported file. */
+static bool cppcheck_clean(Run *r, Step *s)
+{
+    if (!load_text(&r->json, s->log)) {
+        return false;
+    }
+    char *line = r->json.text;
+    while (*line) {
+        char *next = line + strcspn(line, "\r\n");
+        if (*next) {
+            *next = '\0';
+            ++next;
+            next += strspn(next, "\r\n");
+        }
+        char *end = strchr(line, '|');
+        if (!end || end == line) {
+            return false;
+        }
+        *end = '\0';
+        Path file;
+        if (!canonical(file, line) || !excluded(&r->cfg.scope, r->root, file)) {
+            return false;
+        }
+        line = next;
+    }
+    return copy(s->detail, CAP, "No findings in project-owned code");
+}
+
 static void lint(Run *r)
 {
+    if (!r->count) {
+        Step *missing = begin(r, "LINT", true);
+        if (missing && !copy(missing->detail, CAP, "No project-owned sources to check")) {
+            r->fault = true;
+        }
+        return;
+    }
     analyze(r, 0);
     Step *s = begin(r, "CPPCHECK", true);
     Path project = "--project=";
     if (s && append(project, r->database)) {
         Args args = {{"cppcheck", project, "--enable=warning,performance,portability",
-                      "--error-exitcode=1"}};
-        s->ok = (bool)(execute(r, s, args) && copy(s->detail, CAP, "Compilation database"));
+                      "--quiet", "--template={file}|{line}|{id}|{message}"}};
+        s->ok = (bool)(execute(r, s, args) && cppcheck_clean(r, s));
     }
     if (r->cfg.complexity) {
         analyze(r, r->cfg.complexity);
@@ -451,7 +526,7 @@ static void focus(Run *r)
             && copy(s->detail, CAP, "One source only, not a full check: ") && append(s->detail, r->focus));
         return;
     }
-    if (!copy(s->detail, CAP, "Select a source in compile_commands.json, not a header.")) {
+    if (!copy(s->detail, CAP, "Select a compiled, project-owned source, not a header or excluded file.")) {
         r->fault = true;
     }
 }

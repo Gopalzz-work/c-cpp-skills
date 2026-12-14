@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 /* Internal interfaces. Pointers are borrowed for the call. The main thread
  * owns all storage. JSON references expire at the next load or decode. */
@@ -29,11 +30,19 @@ bool decimal(Path out, uint64_t value, unsigned width);
 bool join(Path dst, const char *base, const char *name);
 bool load_text(Json *j, const char *file);
 bool decode(Json *j);
+bool json_string(FILE *f, const char *text);
 size_t field(const Json *j, size_t id, const char *name);
 const char *string_at(const Json *j, size_t id);
 bool number(const Json *j, size_t id, unsigned *out, unsigned limit);
 
+enum { EXCLUDES = 32, MODULES = 64 };
 typedef struct {
+    Path paths[EXCLUDES + MODULES];
+    size_t count;
+} Scope;
+bool excluded(const Scope *scope, const char *root, const char *file);
+typedef struct {
+    const Scope *scope;
     Path sketch;
     Path fqbn;
     unsigned flash;
@@ -47,6 +56,7 @@ typedef struct {
     unsigned frame;
 } Trial;
 typedef struct {
+    Scope scope;
     Path host;
     Path preset;
     bool threaded;
@@ -86,6 +96,7 @@ typedef struct {
     Path root;
     Path dir;
     Path build;
+    Path analysis;
     Path database;
     Path files[SOURCES];
     size_t count;

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +73,87 @@ test("unconfigured specialist checks cannot pass", () => {
     { host: ".", fuzz: { target: "x", binary: "x", corpus: "../seeds" } },
   ]) expect(run("verify", config).status).toBe(2);
 }, 30000);
+
+test("exclude accepts only bounded project-relative paths", () => {
+  expect(run("verify", { exclude: ["libs/sdk", "legacy/file.c"] }).status).toBe(1);
+  for (const exclude of ["vendor", [1], [""], ["."], ["../x"], ["./x"], ["/x"], ["a//b"],
+    ["C:/x"], ["src/."], ["src/**"], Array(33).fill("x")]) {
+    expect(run("verify", { exclude }).status).toBe(2);
+  }
+}, 30000);
+
+test("host builds dependencies but only checks owned files", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "owned sources "));
+  scratch.push(cwd);
+  const sources = ["vendor", "nested/third_party", "third-party", "external", "sdk/old", "build",
+    "generated", "_deps", "modules/sample", "libs/unusual", "vendor_api", "sdk/older"];
+  writeFileSync(join(cwd, ".c-cpp.json"), JSON.stringify({ exclude: ["sdk/old"] }));
+  writeFileSync(join(cwd, ".gitmodules"), '[submodule "sdk"]\n path = modules/sample\n');
+  for (const [i, dir] of sources.entries()) {
+    mkdirSync(join(cwd, dir), { recursive: true });
+    writeFileSync(join(cwd, dir, "unit.c"), `int unit${i}(void) { return ${i}; }\n`);
+  }
+  writeFileSync(join(cwd, "vendor/issue.h"), "static int vendor_issue(void) { int a[2] = {0}; return a[3]; }\n");
+  writeFileSync(join(cwd, "libs/unusual/issue.h"), "static int sub_issue(void) { int a[2] = {0}; return a[4]; }\n");
+  writeFileSync(join(cwd, "vendor_api/unit.c"), [
+    '#include "../vendor/issue.h"', '#include "../libs/unusual/issue.h"', "int wrapper(void) { return 0; }",
+  ].join("\n"));
+  writeFileSync(join(cwd, "libs/unusual/.git"), "gitdir: ../somewhere");
+  writeFileSync(join(cwd, "CMakeLists.txt"), [
+    "cmake_minimum_required(VERSION 3.22)", "project(scope C)",
+    `add_library(sample STATIC ${sources.map(dir => `${dir}/unit.c`).join(" ")})`,
+  ].join("\n"));
+  function lint() {
+    const result = spawnSync(cli, ["lint", "--project", cwd, "--json"], { encoding: "utf8", timeout: 90000 });
+    if (result.error) throw result.error;
+    const report = JSON.parse(result.stdout);
+    if (report.directory) scratch.push(report.directory);
+    return report;
+  }
+  const report = lint();
+  expect(report.results[0].detail).toBe("2 source entries");
+  const filtered = JSON.parse(readFileSync(join(report.directory, "owned/compile_commands.json"), "utf8"));
+  expect(filtered.map(item => item.file.split("/").slice(-2).join("/")).sort()).toEqual(["older/unit.c", "vendor_api/unit.c"]);
+  const full = JSON.parse(readFileSync(join(report.directory, "normal/compile_commands.json"), "utf8"));
+  expect(full.length).toBe(sources.length);
+  if (spawnSync("cppcheck", ["--version"]).status === 0) {
+    const step = report.results.find(item => item.name === "CPPCHECK");
+    if (step.status !== "PASS") throw new Error(readFileSync(step.log, "utf8"));
+    expect(readFileSync(step.log, "utf8")).toContain("issue.h");
+    writeFileSync(join(cwd, "sdk/older/unit.c"), "int owned(void) { int a[2] = {0}; return a[4]; }\n");
+    writeFileSync(join(cwd, "CMakeLists.txt"), [
+      "cmake_minimum_required(VERSION 3.22)", "project(scope C)", "add_library(sample STATIC sdk/older/unit.c)",
+    ].join("\n"));
+    const failed = lint();
+    expect(failed.results.find(item => item.name === "CPPCHECK").status).toBe("FAIL");
+  }
+}, 190000);
+
+test("excluded-only projects can build and run CTest but cannot prove an excluded file", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "excluded project "));
+  scratch.push(cwd);
+  writeFileSync(join(cwd, ".c-cpp.json"), JSON.stringify({
+    exclude: ["lib.c"], proof: { engine: "eva", source: "lib.c" },
+  }));
+  writeFileSync(join(cwd, "lib.c"), "int main(void) { return 0; }\n");
+  writeFileSync(join(cwd, "CMakeLists.txt"), [
+    "cmake_minimum_required(VERSION 3.22)", "project(dependency C)", "enable_testing()",
+    "add_executable(dependency lib.c)", "add_test(NAME smoke COMMAND dependency)",
+  ].join("\n"));
+  for (const command of ["test", "prove"]) {
+    const result = spawnSync(cli, [command, "--project", cwd, "--json"], { encoding: "utf8", timeout: 60000 });
+    const report = JSON.parse(result.stdout);
+    scratch.push(report.directory);
+    if (command === "test") {
+      expect(result.status).toBe(0);
+      expect(report.results[0].detail).toBe("0 source entries");
+      expect(report.results[1].status).toBe("PASS");
+    } else {
+      expect(result.status).toBe(1);
+      expect(report.results[0].detail).toContain("excluded");
+    }
+  }
+}, 90000);
 
 test("a single-file check requires an explicit source", () => {
   expect(run("focus").status).toBe(2);

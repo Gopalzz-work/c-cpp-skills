@@ -10,8 +10,8 @@ printf '%s\n' '{"type":"get_commands"}' |
   jq -es '
     [ .[] | select(.command == "get_commands" and .success) |
       .data.commands[] | select(.sourceInfo.origin == "package") |
-      select(.name | test("^(skill:(c-cpp|secure-c|portable-c)|c-cpp-install|c-cpp-check|c-cpp-review|arduino-check)$")) |
-      .name ] | sort == ["arduino-check","c-cpp-check","c-cpp-install","c-cpp-review","skill:c-cpp","skill:portable-c","skill:secure-c"]
+      select(.name | test("^(skill:(c-cpp|secure-c|portable-c)|c-cpp-setup|c-cpp-install|c-cpp-check|c-cpp-review|arduino-check)$")) |
+      .name ] | sort == ["arduino-check","c-cpp-check","c-cpp-install","c-cpp-review","c-cpp-setup","skill:c-cpp","skill:portable-c","skill:secure-c"]
   '
 refs="$root/skills/secure-c/references"
 awk -F " " '/^\| [A-Z]+[0-9]+-C / {print $2}' "$refs/index.md" | sort -u > "$tmp/ids"
@@ -24,7 +24,7 @@ for doc in "$root"/{README,QUICKSTART,CONTRIBUTING,SECURITY,examples/lab/README}
     test -s "${doc%/*}/$target" || { echo "Missing local reference: $doc -> $target" >&2; exit 1; }
   done < <(grep -oE '\]\([^)]+\)' "$doc")
 done
-echo "PASS: seven Pi commands, local guide links and 181 CERT entries"
+echo "PASS: eight Pi commands, local guide links and 181 CERT entries"
 
 printf '%s\n' 'int main(void) { return 0; }' > "$tmp/good.c"
 printf '%s\n' 'struct Base { virtual void run(); }; struct Child : Base { void run(); };' > "$tmp/override.cpp"
