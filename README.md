@@ -153,7 +153,7 @@ For a persistent Pi package, run `pi install git:github.com/Gopalzz-work/c-cpp-s
 
 ## GitHub Actions
 
-The [Verify workflow](.github/workflows/verify.yml) runs on Windows and Linux. It checks the beginner demo, builds, installer, sanitizer tests, parser fuzzing and examples with deliberate failures. It uses read-only repository permissions. The hosted runners download tools. Your local project does not need GitHub or a network connection.
+The [Verify workflow](.github/workflows/verify.yml) runs on Windows, Linux and macOS. It checks the beginner demo, builds, installer, sanitizer tests, parser fuzzing and examples with deliberate failures. It uses read-only repository permissions. The hosted runners download tools. Your local project does not need GitHub or a network connection.
 
 ## Test locally
 
