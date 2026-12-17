@@ -33,7 +33,17 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ninja
       - name: Beginner walkthrough
-        run: cmake -P start.cmake
+        shell: bash
+        run: |
+          cmake -P start.cmake | tee "$RUNNER_TEMP/walkthrough.txt"
+      - name: Show failed walkthrough diagnostics on Unix
+        if: failure() && runner.os != 'Windows'
+        run: |
+          report=$(awk '/^Report: / {print $2}' "$RUNNER_TEMP/walkthrough.txt")
+          case "$report" in
+            "$(cd -P /tmp && pwd -P)"/c-cpp-??????/report.json)
+              tail -n 60 "${report%/*}"/*.log ;;
+          esac
       - name: Configure
         run: cmake -S cli -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
