@@ -5,7 +5,8 @@ set -eu
 workspace_root=$(cd -P /tmp && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-export MARKERS="$tmp"
+physical=$(cd -P "$tmp" && pwd -P)
+export MARKERS="$physical"
 export PATH="$tmp:$PATH"
 touch "$tmp/CMakeLists.txt" "$tmp/main.c"
 printf '%s\n' '{"fuzz":{"target":"upload","binary":"fake","runs":10}}' > "$tmp/.c-cpp.json"
@@ -13,6 +14,9 @@ printf '%s\n' '{"fuzz":{"target":"upload","binary":"fake","runs":10}}' > "$tmp/.
 # shellcheck disable=SC2016 # Expand these variables only when the stub runs.
 printf '%s\n' '#!/bin/sh' '
 if [ "$1" = "--version" ]; then
+    if [ "$CASE" = group ]; then
+        (/bin/sleep 1; /usr/bin/touch "$MARKERS/late") &
+    fi
     echo boundary-tool
     exit 0
 fi
@@ -23,15 +27,14 @@ fi
 mkdir "$4"
 case "$CASE" in
     fifo) mkfifo "$4/compile_commands.json" ;;
-    group) (sleep 1; touch "$MARKERS/late") & ;;
     target) printf "[{\"file\":\"%s/main.c\",\"command\":\"cc -fsanitize=fuzzer\",\"output\":\"CMakeFiles/other.dir/main.c.o\"}]" "$MARKERS" > "$4/compile_commands.json" ;;
 esac
 ' > "$tmp/cmake"
 chmod +x "$tmp/cmake"
 for CASE in success target group fifo; do
     export CASE
-    if [ "$CASE" = success ]; then
-        # A failed launcher must not satisfy all the negative tests below.
+    if [ "$CASE" = success ] || [ "$CASE" = group ]; then
+        # Require a successful launch both with and without a background child.
         PATH="$tmp" ARDUINO_CLI='' "$1" doctor > "$tmp/report"
         grep -Eq '^cmake +PASS +boundary-tool' "$tmp/report"
     else
