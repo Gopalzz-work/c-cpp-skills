@@ -1,0 +1,76 @@
+# CodeRabbit v2: https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: >-
+  Use concise technical English. Prioritize reproducible defects over style.
+  State the failing case, impact and smallest useful regression test.
+  Distinguish missing evidence from a confirmed failure.
+
+reviews:
+  profile: assertive
+  disable_cache: true
+  assess_linked_issues: true
+  review_status: true
+  # Advisory only. A bot review is not human approval or a passing CI run.
+  auto_approvals:
+    enabled: false
+    allow_author_approval: false
+    approve_on_skipped_review: false
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0
+  path_filters:
+    - "!**/build/**"
+    - "!**/cmake-build-*/**"
+    - "!**/node_modules/**"
+    - "!**/third_party/**"
+    - "!**/vendor/**"
+    - "!**/generated/**"
+    - "!.pi/mcp.json"
+    - "!skills/secure-c/references/cert/**"
+
+  path_instructions:
+    - path: "cli/**/*.{c,h}"
+      instructions: >-
+        Apply cli/SAFETY.md to the verifier, not to code it inspects. Check
+        ISO C11, bounded parsing, overflow, ownership, resource limits and
+        release validation. Keep platform calls in cli/src/platform. Review
+        Power of Ten, CERT C and MISRA risks without claiming certification.
+        Require failed checks to remain failures and JSON and saved reports
+        to agree. Only the local command may select functional-only testing.
+    - path: "cli/src/platform/**"
+      instructions: >-
+        Check path containment, symlinks, argument boundaries, handle
+        lifetime, timeouts, child reaping and process-group cleanup.
+        Distinguish platform-specific declarations from nonportable core
+        code. Never treat an unknown cleanup result as success.
+    - path: "{install.js,lib/**,extensions/**,presets/**,skills/**,prompts/**}"
+      instructions: >-
+        Keep verification decisions in the native CLI. Check confirmation,
+        offline use, safe updates, preservation of user edits and isolation
+        of generated files and dependencies. Check that installed snapshots
+        include new sources, tests, licenses and working local references.
+        Do not introduce automatic installs, network requirements or uploads.
+    - path: "{tests/**,cli/tests/**,examples/**,.github/**}"
+      instructions: >-
+        Require a regression property for each fix that varies the relevant
+        inputs or host conditions. Check both success and rejection cases.
+        A missing tool, broken launcher or unrelated error must not satisfy a
+        negative test. Keep diagnostic builds separate from normal builds.
+        Never publish secrets, private reports or customer data.
+
+knowledge_base:
+  automatic_linking_mode: disabled
+  learnings:
+    scope: local
+  issues:
+    scope: local
+  pull_requests:
+    scope: local
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CONTRIBUTING.md"
+      - "cli/SAFETY.md"
+      - "SECURITY.md"
