@@ -9,3 +9,9 @@ Start with [the example](QUICKSTART.md) and reproduce the problem on a small tru
 5. Include new native sources in both CMake and the installer manifest. Keep references usable in a disconnected snapshot. Do not commit binaries, reports or tool downloads.
 
 GitHub Actions checks pushes to main and feature branches, pull requests and manual runs. It uses read-only repository permissions. The hosted runners download test tools. Local verification does not depend on GitHub.
+
+## Pull request approvals
+
+For authorized AI changes, use a dedicated GitHub App to push the feature branch and open the PR. Do not use the human reviewer's login as a fallback. Keep the App key outside repositories, CI and chat.
+
+Require independent human approval and passing CI for the latest PR revision.
