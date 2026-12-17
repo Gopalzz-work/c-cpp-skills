@@ -102,6 +102,12 @@ For performance work, use [paired benchmarks](skills/c-cpp/benchmarks.md) and `c
 
 A CMake project with CTest works without a configuration file. Add `.c-cpp.json` to select host threading, coverage, fuzzing, complexity limits and Arduino boards. See the [command and configuration guide](skills/c-cpp/verification.md) and [test design notes](skills/c-cpp/testing.md). Each run produces a short summary, a JSON report and local logs. Run only reviewed builds: disconnected settings do not sandbox project scripts.
 
+## Verification profiles
+
+Run `c-cpp local` at the project root. It defaults to full verification. A host-only CMake project may opt in to `{"verification":"github-hosted"}` in `.c-cpp.json`. Then the local command runs only the normal build and CTest. Rebuild the checker after updating an existing snapshot.
+
+The project must provide and require its own GitHub-hosted checks. Run `c-cpp verify` for the full pipeline on a supported runner. A local pass is **not** a merge result. Setup does not create workflows or change repository settings. See the [scope and reporting rules](skills/c-cpp/verification.md).
+
 ## Presets and checks
 
 | Preset | Focus |

@@ -43,6 +43,59 @@ function run(command, config, extra = {}) {
   return { status: result.status, report };
 }
 
+test("local selects functional tests only by explicit opt-in, never weakens verify", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "hosted policy "));
+  scratch.push(cwd);
+  const config = join(cwd, ".c-cpp.json");
+  const host = join(cwd, "demo");
+  mkdirSync(host);
+  writeFileSync(join(host, "main.c"), "int main(void) { return 0; }\n");
+  const cmake = ["cmake_minimum_required(VERSION 3.22)", "project(sample C)",
+    "add_executable(sample main.c)", "enable_testing()"].join("\n");
+  const project = join(host, "CMakeLists.txt");
+  writeFileSync(project, `${cmake}\nadd_test(NAME functional COMMAND sample)\n`);
+  function check(command, expected) {
+    const child = spawnSync(cli, [command, "--project", cwd, "--json"], { encoding: "utf8", timeout: 90000 });
+    if (child.error) throw child.error;
+    const report = JSON.parse(child.stdout);
+    if (report.directory) scratch.push(report.directory);
+    if (expected !== null) expect(child.status).toBe(expected);
+    expect(report.ok).toBe(child.status === 0);
+    expect(report.command).toBe(command);
+    expect(JSON.parse(readFileSync(join(report.directory, "report.json"), "utf8"))).toEqual(report);
+    return report;
+  }
+  writeFileSync(config, JSON.stringify({ host: "demo", verification: "github-hosted", threaded: true }));
+  const local = check("local", 0);
+  expect(local.pipeline).toBe("test");
+  expect(local.results.map(s => s.name)).toEqual(["normal", "TEST", "GITHUB-HOSTED"]);
+  expect(local.results[2]).toMatchObject({ status: "SKIPPED", required: false });
+  const full = check("verify", null);
+  expect(full.results.some(s => s.name === "CLANG-TIDY")).toBe(true);
+  expect(full.results.some(s => s.name === "asan")).toBe(true);
+  expect(full.results.some(s => s.name === "GITHUB-HOSTED")).toBe(false);
+  writeFileSync(project, `${cmake}\n`);
+  expect(check("local", 1).results[1].status).toBe("FAIL");
+  writeFileSync(project, `${cmake}\nadd_test(NAME broken COMMAND \${CMAKE_COMMAND} -E false)\n`);
+  expect(check("local", 1).results[1].status).toBe("FAIL");
+}, 180000);
+
+test("local defaults to verify and rejects ambiguous profiles", () => {
+  for (const config of [undefined, { verification: "local" }]) {
+    const { status, report } = run("local", config);
+    expect(status).toBe(1);
+    expect(report.pipeline).toBe("verify");
+    expect(report.results.some(s => s.name === "POWER OF TEN")).toBe(true);
+  }
+  for (const verification of ["", "github", true, 1, null, {}]) {
+    expect(run("local", { verification }).status).toBe(2);
+  }
+  expect(run("local", { host: false, verification: "github-hosted" }).status).toBe(2);
+  expect(run("local", { host: "missing", verification: "github-hosted" }).status).toBe(1);
+  expect(run("local", { host: ".", verification: "github-hosted",
+    boards: [{ fqbn: "arduino:avr:uno", sketch: "blink" }] }).status).toBe(2);
+}, 30000);
+
 test("performance requires matching work, median, p95 and peak memory", () => {
   const sample = (us, kib) => ({ us, kib, digest: "1".repeat(64) });
   const pairs = Array.from({ length: 31 }, () => ({

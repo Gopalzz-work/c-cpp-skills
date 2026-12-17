@@ -55,6 +55,11 @@ test("setup needs one interactive confirmation and never installs through automa
   expect(rules).toContain(".agents/skills/c-cpp-project/SKILL.md");
   expect(rules).toContain("third-party");
   expect(rules).toContain("exclude");
+  const entry = readFileSync(join(cwd, ".agents/skills/c-cpp-project/SKILL.md"), "utf8");
+  expect(entry).toContain("c-cpp local");
+  expect(entry).toContain("github-hosted");
+  expect(existsSync(join(cwd, ".c-cpp.json"))).toBe(false);
+  expect(existsSync(join(cwd, ".github"))).toBe(false);
 });
 
 for (const profile of ["Desktop", "Arduino", "Both"]) {

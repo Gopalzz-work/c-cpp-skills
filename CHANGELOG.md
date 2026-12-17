@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `c-cpp local` and an opt-in `github-hosted` verification profile for host-only CMake projects. Explicit full verification is unchanged.
+
 ## [2.0.0] - 2026-12-14
 
 ### Added
