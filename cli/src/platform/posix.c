@@ -103,6 +103,7 @@ static bool monitor(pid_t pid, unsigned seconds)
     }
     /* Keep the leader unreaped until its group is stopped. This prevents PID reuse. */
     if (kill(-pid, SIGKILL) != 0 && errno != ESRCH) {
+        perror(finished ? "Cannot stop process group after exit" : "Cannot stop running process group");
         return false;
     }
     for (unsigned tick = 0; tick < 50U; ++tick) {

@@ -12,6 +12,10 @@ printf '%s\n' '{"fuzz":{"target":"upload","binary":"fake","runs":10}}' > "$tmp/.
 # A fake tool, never an upload. Fail if an unrelated instrumented target authorizes a build.
 # shellcheck disable=SC2016 # Expand these variables only when the stub runs.
 printf '%s\n' '#!/bin/sh' '
+if [ "$1" = "--version" ]; then
+    echo boundary-tool
+    exit 0
+fi
 if [ "$1" = "--build" ]; then
     touch "$MARKERS/unintended"
     exit 1
@@ -24,11 +28,17 @@ case "$CASE" in
 esac
 ' > "$tmp/cmake"
 chmod +x "$tmp/cmake"
-for CASE in target group fifo; do
+for CASE in success target group fifo; do
     export CASE
-    rc=0
-    "$1" fuzz --project "$tmp" > "$tmp/report" || rc=$?
-    test "$rc" = 1
+    if [ "$CASE" = success ]; then
+        # A failed launcher must not satisfy all the negative tests below.
+        PATH="$tmp" ARDUINO_CLI='' "$1" doctor > "$tmp/report"
+        grep -Eq '^cmake +PASS +boundary-tool' "$tmp/report"
+    else
+        rc=0
+        "$1" fuzz --project "$tmp" > "$tmp/report" || rc=$?
+        test "$rc" = 1
+    fi
     run=$(awk '/^Report: / {print $2}' "$tmp/report")
     case "$run" in
         "$workspace_root"/c-cpp-??????/report.json) rm -rf -- "${run%/report.json}" ;;
